@@ -341,7 +341,7 @@ export const taskApi = {
   },
 
   // Create a new task
-  createTask: async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string; assigneeId?: string }) => {
+  createTask: async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string; assigneeId?: string; priority?: 'low' | 'medium' | 'high'; dueDate?: string }) => {
     const response = await fetch(`${API_BASE_URL}/tasks`, {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -354,7 +354,7 @@ export const taskApi = {
   },
 
   // Update a task
-  updateTask: async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done'; assigneeId?: string }>) => {
+  updateTask: async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done'; assigneeId?: string; assignee?: string; priority?: 'low' | 'medium' | 'high'; dueDate?: string }>) => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
       method: 'PUT',
       headers: getAuthHeaders(),

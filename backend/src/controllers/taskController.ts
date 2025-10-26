@@ -9,7 +9,7 @@ import { TenantDatabaseManager } from '../services/tenantDatabaseManager';
 export const createTask = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = (req as any).user.userId;
-    const { title, description, status, projectId, assigneeId } = req.body;
+    const { title, description, status, projectId, assigneeId, priority, dueDate } = req.body;
     
     // We need to find which tenant this project belongs to
     // First, get all organizations the user belongs to
@@ -82,7 +82,9 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
               projectId,
               organization: org._id,
               assignee: assigneeId,
-              createdBy: userId
+              createdBy: userId,
+              priority: priority || 'medium',
+              dueDate: dueDate || undefined
             });
             
             const savedTask = await tenantTask.save();
@@ -155,7 +157,7 @@ export const updateTask = async (req: Request, res: Response): Promise<void> => 
   try {
     const userId = (req as any).user.userId;
     const { id } = req.params;
-    const { title, description, status, assigneeId } = req.body;
+    const { title, description, status, assigneeId, priority, dueDate } = req.body;
     
     // We need to find which tenant this task belongs to
     // First, get all organizations the user belongs to
@@ -232,9 +234,17 @@ export const updateTask = async (req: Request, res: Response): Promise<void> => 
               }
             }
             
+            const updateData: any = {};
+            if (title !== undefined) updateData.title = title;
+            if (description !== undefined) updateData.description = description;
+            if (status !== undefined) updateData.status = status;
+            if (assigneeId !== undefined) updateData.assignee = assigneeId;
+            if (priority !== undefined) updateData.priority = priority;
+            if (dueDate !== undefined) updateData.dueDate = dueDate;
+
             const updatedTenantTask = await tenantModels.Task.findByIdAndUpdate(
               id,
-              { title, description, status, assignee: assigneeId },
+              updateData,
               { new: true }
             );
             
