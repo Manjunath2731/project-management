@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import type { IUser, IOrganization, IProject } from '../types';
 import InvitationList from './InvitationList';
@@ -24,6 +25,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   projects,
   onSelectProject
 }) => {
+  const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
@@ -33,6 +35,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     { id: '2', title: 'Implement Auth', status: 'inProgress' },
     { id: '3', title: 'Write Documentation', status: 'done' },
   ];
+
+  const handleSettingsClick = () => {
+    navigate('/settings');
+  };
 
   return (
     <div className={`flex h-screen ${theme === 'dark' ? 'bg-gray-900 text-white' : 'bg-gray-50 text-gray-900'}`}>
@@ -268,16 +274,16 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 >
                   Your Profile
                 </a>
-                <a 
-                  href="#" 
-                  className={`block px-4 py-2 text-sm ${
+                <button
+                  onClick={handleSettingsClick}
+                  className={`block w-full text-left px-4 py-2 text-sm ${
                     theme === 'dark' 
                       ? 'text-gray-300 hover:bg-gray-700' 
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
                 >
                   Settings
-                </a>
+                </button>
                 <button
                   onClick={onLogout}
                   className={`block w-full text-left px-4 py-2 text-sm ${

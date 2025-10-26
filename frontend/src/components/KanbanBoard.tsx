@@ -37,6 +37,8 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [question, setQuestion] = useState('');
   const [selectedTaskForQuestion, setSelectedTaskForQuestion] = useState<TaskWithDetails | null>(null);
   const [answer, setAnswer] = useState<string | null>(null);
+  // Add state for view mode
+  const [viewMode, setViewMode] = useState<'board' | 'list' | 'table'>('board');
 
   // Check if user can assign tasks (system admin or project manager)
   const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
@@ -51,9 +53,9 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   };
 
   const columns = [
-    { id: 'todo', title: 'To Do', color: 'gray', count: tasks.filter(t => t.status === 'todo').length, bgColor: 'bg-gray-50' },
-    { id: 'inProgress', title: 'In Progress', color: 'blue', count: tasks.filter(t => t.status === 'inProgress').length, bgColor: 'bg-blue-50' },
-    { id: 'done', title: 'Done', color: 'green', count: tasks.filter(t => t.status === 'done').length, bgColor: 'bg-green-50' }
+    { id: 'todo', title: 'To Do', color: 'gray', count: tasks.filter(t => t.status === 'todo').length },
+    { id: 'inProgress', title: 'In Progress', color: 'blue', count: tasks.filter(t => t.status === 'inProgress').length },
+    { id: 'done', title: 'Done', color: 'green', count: tasks.filter(t => t.status === 'done').length }
   ];
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -192,6 +194,245 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     return member ? member.user : userId;
   };
 
+  // Render board view
+  const renderBoardView = () => (
+    <div className="flex gap-4 overflow-x-auto pb-4">
+      {columns.map(column => (
+        <div
+          key={column.id}
+          onDragOver={handleDragOver}
+          onDrop={(e) => handleDrop(e, column.id as 'todo' | 'inProgress' | 'done')}
+          className="flex-shrink-0 w-80"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full ${
+                column.color === 'gray' ? 'bg-gray-500' : 
+                column.color === 'blue' ? 'bg-blue-500' : 
+                'bg-green-500'
+              }`}></span>
+              <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">{column.title}</h2>
+              <span className="text-sm text-gray-500 dark:text-gray-400">{column.count}</span>
+            </div>
+          </div>
+          
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 min-h-[500px]">
+            {getTasksByStatus(column.id).map(task => (
+              <div
+                key={task._id}
+                draggable={canMoveTask(task as TaskWithDetails)}
+                onDragStart={(e) => handleDragStart(e, task as TaskWithDetails)}
+                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing border border-gray-200 dark:border-gray-600 group ${
+                  !canMoveTask(task as TaskWithDetails) ? 'opacity-75 cursor-not-allowed' : ''
+                }`}
+              >
+                <div className="flex items-start gap-2 mb-2">
+                  <svg className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <h3 className="text-sm text-gray-900 dark:text-white flex-1 leading-tight">{task.title}</h3>
+                </div>
+                
+                <p className="text-xs text-gray-600 dark:text-gray-400 mb-2 ml-6 line-clamp-2">{task.description}</p>
+                
+                {(task as TaskWithDetails).assignee && (
+                  <div className="flex items-center gap-1 mb-2 ml-6">
+                    <div className="w-5 h-5 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-700 dark:text-gray-300">
+                      {(task as TaskWithDetails).assignee?.charAt(0).toUpperCase()}
+                    </div>
+                    <span className="text-xs text-gray-600 dark:text-gray-400">
+                      {(task as TaskWithDetails).assignee}
+                    </span>
+                  </div>
+                )}
+                
+                <div className="flex flex-wrap gap-1 mb-2 ml-6">
+                  <span className={`text-xs px-2 py-0.5 rounded ${getPriorityColor((task as TaskWithDetails).priority || 'medium')}`}>
+                    {formatPriority((task as TaskWithDetails).priority)}
+                  </span>
+                  <span className={`text-xs px-2 py-0.5 rounded ${getStatusColor(task.status)}`}>
+                    {task.status === 'todo' ? 'To Do' : task.status === 'inProgress' ? 'In Progress' : 'Done'}
+                  </span>
+                </div>
+                
+                {(task as TaskWithDetails).dueDate && (
+                  <div className="text-xs text-gray-600 dark:text-gray-400 mb-1 ml-6">
+                    Due: {new Date((task as TaskWithDetails).dueDate!).toLocaleDateString()}
+                  </div>
+                )}
+                
+                <div className="text-xs text-gray-500 dark:text-gray-400 ml-6">
+                  Created: {new Date(task.createdAt).toLocaleDateString()}
+                </div>
+                
+                <div className="flex items-center justify-between mt-3 ml-6">
+                  <div className="flex gap-1">
+                    <select
+                      value={(task as TaskWithDetails).assignee || ''}
+                      onChange={(e) => handleAssignTask(task._id, e.target.value)}
+                      className="text-xs rounded border border-gray-300 dark:border-gray-600 focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white"
+                      disabled={!canAssignTasks}
+                    >
+                      <option value="">Assign</option>
+                      {members.map((member) => (
+                        <option key={member.user} value={member.user}>
+                          {member.user}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => handleAskQuestion(task as TaskWithDetails)}
+                      className="text-xs bg-green-100 dark:bg-green-900 hover:bg-green-200 dark:hover:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded transition duration-200 flex items-center"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" viewBox="0 0 20 20" fill="currentColor">
+                        <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clipRule="evenodd" />
+                      </svg>
+                      AI
+                    </button>
+                  </div>
+                  <div className="flex items-center text-gray-500 dark:text-gray-400">
+                    <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                    <span className="text-xs">0</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+            
+            <button 
+              onClick={() => setShowCreateForm(true)}
+              className="w-full text-left text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 px-3 rounded hover:bg-white dark:hover:bg-gray-700 flex items-center gap-2"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              New page
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
+  // Render list view
+  const renderListView = () => (
+    <div className="overflow-x-auto">
+      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+        <thead className="bg-gray-50 dark:bg-gray-800">
+          <tr>
+            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Task</th>
+            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Description</th>
+            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Assignee</th>
+            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Priority</th>
+            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Due Date</th>
+          </tr>
+        </thead>
+        <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+          {tasks.map((task) => (
+            <tr key={task._id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+              <td className="px-6 py-4 whitespace-nowrap">
+                <div className="text-sm font-medium text-gray-900 dark:text-white">{task.title}</div>
+              </td>
+              <td className="px-6 py-4">
+                <div className="text-sm text-gray-500 dark:text-gray-400 line-clamp-2 max-w-xs">{task.description}</div>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap">
+                <div className="flex items-center">
+                  {(task as TaskWithDetails).assignee && (
+                    <>
+                      <div className="flex-shrink-0 h-8 w-8 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {(task as TaskWithDetails).assignee?.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="ml-2 text-sm text-gray-900 dark:text-white">
+                        {(task as TaskWithDetails).assignee}
+                      </div>
+                    </>
+                  )}
+                  {!task.assignee && (
+                    <div className="text-sm text-gray-500 dark:text-gray-400">Unassigned</div>
+                  )}
+                </div>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap">
+                <span className={`text-xs px-2 py-1 rounded ${getPriorityColor((task as TaskWithDetails).priority || 'medium')}`}>
+                  {formatPriority((task as TaskWithDetails).priority)}
+                </span>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap">
+                <span className={`text-xs px-2 py-1 rounded ${getStatusColor(task.status)}`}>
+                  {task.status === 'todo' ? 'To Do' : task.status === 'inProgress' ? 'In Progress' : 'Done'}
+                </span>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                {(task as TaskWithDetails).dueDate 
+                  ? new Date((task as TaskWithDetails).dueDate!).toLocaleDateString()
+                  : 'No due date'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  // Render table view (similar to list view but with more compact layout)
+  const renderTableView = () => (
+    <div className="overflow-x-auto">
+      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+        <thead className="bg-gray-50 dark:bg-gray-800">
+          <tr>
+            <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Task</th>
+            <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Assignee</th>
+            <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Priority</th>
+            <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+            <th scope="col" className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Due</th>
+          </tr>
+        </thead>
+        <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+          {tasks.map((task) => (
+            <tr key={task._id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+              <td className="px-4 py-2 whitespace-nowrap">
+                <div className="text-sm font-medium text-gray-900 dark:text-white truncate max-w-xs">{task.title}</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">{task.description}</div>
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap">
+                {(task as TaskWithDetails).assignee ? (
+                  <div className="flex items-center">
+                    <div className="flex-shrink-0 h-6 w-6 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-700 dark:text-gray-300">
+                      {(task as TaskWithDetails).assignee?.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="ml-1 text-xs text-gray-900 dark:text-white truncate max-w-[80px]">
+                      {(task as TaskWithDetails).assignee}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-gray-500 dark:text-gray-400">-</div>
+                )}
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap">
+                <span className={`text-xs px-1.5 py-0.5 rounded ${getPriorityColor((task as TaskWithDetails).priority || 'medium')}`}>
+                  {formatPriority((task as TaskWithDetails).priority)}
+                </span>
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap">
+                <span className={`text-xs px-1.5 py-0.5 rounded ${getStatusColor(task.status)}`}>
+                  {task.status === 'todo' ? 'To Do' : task.status === 'inProgress' ? 'In Progress' : 'Done'}
+                </span>
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
+                {(task as TaskWithDetails).dueDate 
+                  ? new Date((task as TaskWithDetails).dueDate!).toLocaleDateString()
+                  : '-'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
   if (loading) return <div className="flex items-center justify-center h-screen"><div className="text-gray-600 dark:text-gray-400">Loading tasks...</div></div>;
   if (error) return <div className="flex items-center justify-center h-screen"><div className="text-red-500">Error: {error}</div></div>;
 
@@ -216,13 +457,34 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
             >
               {aiLoading ? 'Summarizing...' : 'Stats'}
             </button>
-            <button className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded flex items-center gap-1">
+            <button 
+              onClick={() => setViewMode('board')}
+              className={`px-3 py-1.5 text-sm rounded flex items-center gap-1 ${
+                viewMode === 'board' 
+                  ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
               <span>Board view</span>
             </button>
-            <button className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded flex items-center gap-1">
+            <button 
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-1.5 text-sm rounded flex items-center gap-1 ${
+                viewMode === 'list' 
+                  ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
               <span>List</span>
             </button>
-            <button className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded flex items-center gap-1">
+            <button 
+              onClick={() => setViewMode('table')}
+              className={`px-3 py-1.5 text-sm rounded flex items-center gap-1 ${
+                viewMode === 'table' 
+                  ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white' 
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
               <span>Table</span>
             </button>
             <div className="border-l border-gray-300 dark:border-gray-600 h-6 mx-2"></div>
@@ -399,128 +661,10 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
           </form>
         )}
 
-        <div className="flex gap-4 overflow-x-auto pb-4">
-          {columns.map(column => (
-            <div
-              key={column.id}
-              onDragOver={handleDragOver}
-              onDrop={(e) => handleDrop(e, column.id as 'todo' | 'inProgress' | 'done')}
-              className="flex-shrink-0 w-80"
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className={`w-3 h-3 rounded-full ${
-                    column.color === 'gray' ? 'bg-gray-500' : 
-                    column.color === 'blue' ? 'bg-blue-500' : 
-                    'bg-green-500'
-                  }`}></span>
-                  <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">{column.title}</h2>
-                  <span className="text-sm text-gray-500 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 rounded-full px-2 py-0.5">{column.count}</span>
-                </div>
-                <div className="flex gap-1">
-                  <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                    </svg>
-                  </button>
-                  <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-              
-              <div className={`${column.bgColor} dark:bg-gray-800 rounded-lg p-3 min-h-[500px]`}>
-                {getTasksByStatus(column.id).map(task => (
-                  <div
-                    key={task._id}
-                    draggable={canMoveTask(task as TaskWithDetails)}
-                    onDragStart={(e) => handleDragStart(e, task as TaskWithDetails)}
-                    className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing border border-gray-200 dark:border-gray-600 group ${
-                      !canMoveTask(task as TaskWithDetails) ? 'opacity-75 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    <div className="flex items-start gap-2 mb-2">
-                      <svg className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <h3 className="text-sm text-gray-900 dark:text-white flex-1 leading-tight font-medium">{task.title}</h3>
-                    </div>
-                    
-                    <p className="text-xs text-gray-600 dark:text-gray-400 mb-3 ml-6 line-clamp-2">{task.description}</p>
-                    
-                    <div className="flex flex-wrap gap-1 mb-3 ml-6">
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${getPriorityColor((task as TaskWithDetails).priority || 'medium')}`}>
-                        {formatPriority((task as TaskWithDetails).priority)}
-                      </span>
-                      {(task as TaskWithDetails).dueDate && (
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                          Due: {new Date((task as TaskWithDetails).dueDate!).toLocaleDateString()}
-                        </span>
-                      )}
-                    </div>
-                    
-                    {(task as TaskWithDetails).assignee && (
-                      <div className="flex items-center gap-1 mb-3 ml-6">
-                        <div className="w-6 h-6 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-700 dark:text-gray-300">
-                          {getMemberName((task as TaskWithDetails).assignee!).charAt(0).toUpperCase()}
-                        </div>
-                        <span className="text-xs text-gray-600 dark:text-gray-400">
-                          {getMemberName((task as TaskWithDetails).assignee!)}
-                        </span>
-                      </div>
-                    )}
-                    
-                    <div className="flex items-center justify-between mt-2 ml-6">
-                      <div className="flex gap-1">
-                        {canAssignTasks && (
-                          <select
-                            value={(task as TaskWithDetails).assignee || ''}
-                            onChange={(e) => handleAssignTask(task._id, e.target.value)}
-                            className="text-xs rounded border border-gray-300 dark:border-gray-600 focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white"
-                          >
-                            <option value="">Assign</option>
-                            {members.map((member) => (
-                              <option key={member.user} value={member.user}>
-                                {member.user}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <button
-                          onClick={() => handleAskQuestion(task as TaskWithDetails)}
-                          className="text-xs bg-green-100 dark:bg-green-900 hover:bg-green-200 dark:hover:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded transition duration-200 flex items-center"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" viewBox="0 0 20 20" fill="currentColor">
-                            <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clipRule="evenodd" />
-                          </svg>
-                          AI
-                        </button>
-                      </div>
-                      <div className="flex items-center text-gray-500 dark:text-gray-400">
-                        <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                        </svg>
-                        <span className="text-xs">0</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                
-                <button 
-                  onClick={() => setShowCreateForm(true)}
-                  className="w-full text-left text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 px-3 rounded hover:bg-white dark:hover:bg-gray-700 flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                  </svg>
-                  New
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        {/* Render the appropriate view based on viewMode */}
+        {viewMode === 'board' && renderBoardView()}
+        {viewMode === 'list' && renderListView()}
+        {viewMode === 'table' && renderTableView()}
       </div>
     </div>
   );

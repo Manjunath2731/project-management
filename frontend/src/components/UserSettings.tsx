@@ -35,8 +35,8 @@ const UserSettings: React.FC = () => {
     }
   };
 
-  if (loading) return <div className="text-center py-4">Loading user settings...</div>;
-  if (error) return <div className="text-center py-4 text-red-500">Error: {error}</div>;
+  // if (loading) return <div className="text-center py-4">Loading user settings...</div>;
+  // if (error) return <div className="text-center py-4 text-red-500">Error: {error}</div>;
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 max-w-2xl mx-auto transition-colors duration-300">
