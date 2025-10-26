@@ -1,8 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-// NOTE: This model represents a minimal organization reference in the main database.
-// Detailed organization data should be stored in tenant-specific databases only.
-// This reference contains only the essential metadata needed for cross-tenant operations.
+// Define the extended roles for team members
+export type MemberRole = 'systemAdmin' | 'projectManager' | 'developer' | 'maintainer' | 'tester' | 'admin' | 'member';
 
 export interface IOrganization extends Document {
   name: string;
@@ -10,7 +9,7 @@ export interface IOrganization extends Document {
   owner: mongoose.Types.ObjectId;
   members: {
     user: mongoose.Types.ObjectId;
-    role: 'admin' | 'member';
+    role: MemberRole;
     joinedAt: Date;
   }[];
   tenant: mongoose.Types.ObjectId; // Reference to the tenant
@@ -42,7 +41,7 @@ const OrganizationSchema: Schema = new Schema({
     },
     role: {
       type: String,
-      enum: ['admin', 'member'],
+      enum: ['systemAdmin', 'projectManager', 'developer', 'maintainer', 'tester', 'admin', 'member'],
       default: 'member'
     },
     joinedAt: {

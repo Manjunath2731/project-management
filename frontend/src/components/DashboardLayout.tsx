@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import type { IUser, IOrganization, IProject } from '../types';
+import InvitationList from './InvitationList';
 
 interface DashboardLayoutProps {
   user: IUser;
@@ -294,6 +295,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Page Content */}
         <main className={`flex-1 overflow-y-auto p-4 md:p-6 ${theme === 'dark' ? 'bg-gray-900' : 'bg-gray-50'}`}>
+          <InvitationList />
           {children}
         </main>
       </div>

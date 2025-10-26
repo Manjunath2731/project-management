@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
-import type { IProject } from '../types';
+import type { IProject, ITask } from '../types';
 import { useTasksByProject } from '../hooks/useTasksByProject';
 import { useAI } from '../hooks/useAI';
+import { taskApi } from '../services/apiService';
+import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
 
 interface ProjectDashboardProps {
   project: IProject;
   onBack: () => void;
+  organizationId: string;
 }
 
-const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack }) => {
+const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack, organizationId }) => {
   const { tasks, loading, error, createTask, moveTask } = useTasksByProject(project._id);
+  const { members } = useOrganizationMembers(organizationId);
   const { loading: aiLoading, summarizeProjectTasks, answerTaskQuestion } = useAI();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
@@ -32,14 +37,22 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack }) 
     if (!title.trim()) return;
 
     try {
-      await createTask({ 
+      // Create task with assignee
+      const taskData: any = { 
         title, 
         description, 
         status: 'todo', 
-        projectId: project._id 
-      });
+        projectId: project._id
+      };
+      
+      if (assigneeId) {
+        taskData.assigneeId = assigneeId;
+      }
+      
+      await createTask(taskData);
       setTitle('');
       setDescription('');
+      setAssigneeId('');
       setShowCreateForm(false);
     } catch (err) {
       console.error('Failed to create task', err);
@@ -97,6 +110,16 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack }) 
       setAnswer(answerText);
     } catch (err) {
       console.error('Failed to answer question', err);
+    }
+  };
+
+  const handleAssignTask = async (taskId: string, assigneeId: string) => {
+    try {
+      await taskApi.assignTask(taskId, assigneeId);
+      // Refresh tasks
+      window.location.reload();
+    } catch (err) {
+      console.error('Failed to assign task', err);
     }
   };
 
@@ -243,6 +266,24 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack }) 
               rows={3}
             />
           </div>
+          <div className="mb-4">
+            <label htmlFor="assignee" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Assign To
+            </label>
+            <select
+              id="assignee"
+              value={assigneeId}
+              onChange={(e) => setAssigneeId(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-600 shadow-inner transition-all duration-200"
+            >
+              <option value="">Unassigned</option>
+              {members.map((member) => (
+                <option key={member.user} value={member.user}>
+                  {member.user} ({member.role})
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="flex justify-end gap-3">
             <button
               type="button"
@@ -286,19 +327,38 @@ const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack }) 
                 >
                   <h4 className="font-medium text-gray-800 dark:text-white">{task.title}</h4>
                   <p className="text-gray-600 dark:text-gray-300 text-sm mt-2 line-clamp-2">{task.description}</p>
+                  {task.assignee && (
+                    <div className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                      Assigned to: {task.assignee}
+                    </div>
+                  )}
                   <div className="mt-3 flex justify-between items-center">
                     <div className="text-xs text-gray-500 dark:text-gray-400">
                       Created: {new Date(task.createdAt).toLocaleDateString()}
                     </div>
-                    <button
-                      onClick={() => handleAskQuestion(task._id)}
-                      className="text-xs bg-green-100 dark:bg-green-900 hover:bg-green-200 dark:hover:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded transition duration-200 flex items-center"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clipRule="evenodd" />
-                      </svg>
-                      AI
-                    </button>
+                    <div className="flex gap-1">
+                      <select
+                        value={task.assignee || ''}
+                        onChange={(e) => handleAssignTask(task._id, e.target.value)}
+                        className="text-xs rounded border border-gray-300 dark:border-gray-600 focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-gray-700 text-gray-800 dark:text-white"
+                      >
+                        <option value="">Assign</option>
+                        {members.map((member) => (
+                          <option key={member.user} value={member.user}>
+                            {member.role}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => handleAskQuestion(task._id)}
+                        className="text-xs bg-green-100 dark:bg-green-900 hover:bg-green-200 dark:hover:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded transition duration-200 flex items-center"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clipRule="evenodd" />
+                        </svg>
+                        AI
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

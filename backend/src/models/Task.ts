@@ -7,6 +7,10 @@ export interface ITask extends Document {
   projectId: mongoose.Types.ObjectId;
   organization: mongoose.Types.ObjectId;
   tenant: mongoose.Types.ObjectId; // Reference to tenant
+  assignee?: mongoose.Types.ObjectId; // User assigned to this task
+  createdBy: mongoose.Types.ObjectId; // User who created the task
+  dueDate?: Date;
+  priority: 'low' | 'medium' | 'high';
 }
 
 // NOTE: This model should ONLY be used for tenant-specific databases.
@@ -41,6 +45,23 @@ const TaskSchema: Schema = new Schema({
   tenant: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Tenant'
+  },
+  assignee: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  dueDate: {
+    type: Date
+  },
+  priority: {
+    type: String,
+    enum: ['low', 'medium', 'high'],
+    default: 'medium'
   }
 }, {
   timestamps: true

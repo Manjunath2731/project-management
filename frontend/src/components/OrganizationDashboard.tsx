@@ -1,18 +1,32 @@
 import React, { useState } from 'react';
-import type { IOrganization, IProject } from '../types';
+import type { IOrganization, IProject, IOrganizationMember } from '../types';
 import { useProjectsByOrg } from '../hooks/useProjectsByOrg';
+import { organizationApi, invitationApi } from '../services/apiService';
+import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
 
 interface OrganizationDashboardProps {
   organization: IOrganization;
   onBack: () => void;
   onProjectSelect: (project: IProject) => void;
+  userRole?: string; // Make userRole optional and add default value
 }
 
-const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({ organization, onBack, onProjectSelect }) => {
+const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({ 
+  organization, 
+  onBack, 
+  onProjectSelect, 
+  userRole = 'member' // Default to 'member' if not provided
+}) => {
   const { projects, loading, error, createProject } = useProjectsByOrg(organization._id);
+  const { members, loading: membersLoading, error: membersError, updateMemberRole } = useOrganizationMembers(organization._id);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [showMembers, setShowMembers] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('member');
+  const [invitations, setInvitations] = useState<any[]>([]);
+  const [showInvitations, setShowInvitations] = useState(false);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,6 +46,67 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({ organizat
       console.error('Failed to create project', err);
     }
   };
+
+  const handleInviteMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+
+    try {
+      await organizationApi.inviteMember(organization._id, { 
+        email: inviteEmail, 
+        role: inviteRole 
+      });
+      
+      // Clear form
+      setInviteEmail('');
+      setInviteRole('member');
+      
+      // Refresh invitations
+      fetchInvitations();
+    } catch (err) {
+      console.error('Failed to invite member', err);
+    }
+  };
+
+  const handleUpdateRole = async (memberId: string, role: string) => {
+    try {
+      await updateMemberRole(memberId, role);
+    } catch (err) {
+      console.error('Failed to update member role', err);
+    }
+  };
+
+  const handleRemoveMember = async (memberId: string) => {
+    try {
+      await organizationApi.removeMember(organization._id, memberId);
+      // Refresh members list
+      window.location.reload();
+    } catch (err) {
+      console.error('Failed to remove member', err);
+    }
+  };
+
+  const fetchInvitations = async () => {
+    try {
+      const data = await invitationApi.getOrganizationInvitations(organization._id);
+      setInvitations(data);
+    } catch (err) {
+      console.error('Failed to fetch invitations', err);
+    }
+  };
+
+  const handleRevokeInvitation = async (invitationId: string) => {
+    try {
+      await invitationApi.revokeInvitation(organization._id, invitationId);
+      // Refresh invitations
+      fetchInvitations();
+    } catch (err) {
+      console.error('Failed to revoke invitation', err);
+    }
+  };
+
+  console.log('User role:', userRole);
+  const isSystemAdmin = userRole === 'systemAdmin';
 
   if (loading) return <div className="text-center py-4">Loading projects...</div>;
   if (error) return <div className="text-center py-4 text-red-500">Error: {error}</div>;
@@ -58,15 +133,232 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({ organizat
             </div>
           </div>
         </div>
-        <button
-          onClick={() => setShowCreateForm(!showCreateForm)}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition duration-200 shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
-        >
-          {showCreateForm ? 'Cancel' : 'New Project'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {isSystemAdmin && (
+            <>
+              <button
+                onClick={() => {
+                  setShowMembers(!showMembers);
+                  if (!showMembers) {
+                    fetchInvitations();
+                  }
+                }}
+                className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg transition duration-200 shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+              >
+                {showMembers ? 'Hide Members' : 'Manage Members'}
+              </button>
+              <button
+                onClick={() => setShowCreateForm(!showCreateForm)}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition duration-200 shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+              >
+                {showCreateForm ? 'Cancel' : 'New Project'}
+              </button>
+            </>
+          )}
+          {!isSystemAdmin && (
+            <button
+              onClick={() => setShowMembers(!showMembers)}
+              className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg transition duration-200 shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+            >
+              {showMembers ? 'Hide Members' : 'View Members'}
+            </button>
+          )}
+        </div>
       </div>
 
-      {showCreateForm && (
+      {showMembers && (
+        <div className="mb-8 p-6 bg-gray-50 dark:bg-gray-700 rounded-xl border border-gray-200 dark:border-gray-600 shadow-lg transition-all duration-300">
+          <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-4">Organization Members</h3>
+          
+          {isSystemAdmin && (
+            <>
+              {/* Invite Member Form */}
+              <form onSubmit={handleInviteMember} className="mb-6 p-4 bg-white dark:bg-gray-600 rounded-lg shadow">
+                <h4 className="font-medium text-gray-800 dark:text-white mb-3">Invite New Member</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label htmlFor="inviteEmail" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      id="inviteEmail"
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-600"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="inviteRole" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      Role
+                    </label>
+                    <select
+                      id="inviteRole"
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-600"
+                    >
+                      <option value="member">Member</option>
+                      <option value="developer">Developer</option>
+                      <option value="tester">Tester</option>
+                      <option value="maintainer">Maintainer</option>
+                      <option value="projectManager">Project Manager</option>
+                      <option value="admin">Admin</option>
+                      <option value="systemAdmin">System Admin</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition duration-200"
+                    >
+                      Invite
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {/* Pending Invitations */}
+              <div className="mb-6">
+                <div className="flex justify-between items-center mb-3">
+                  <h4 className="font-medium text-gray-800 dark:text-white">Pending Invitations</h4>
+                  <button 
+                    onClick={() => setShowInvitations(!showInvitations)}
+                    className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    {showInvitations ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                
+                {showInvitations && (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                      <thead className="bg-gray-100 dark:bg-gray-600">
+                        <tr>
+                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                            Email
+                          </th>
+                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                            Role
+                          </th>
+                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                            Invited By
+                          </th>
+                          <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white dark:bg-gray-700 divide-y divide-gray-200 dark:divide-gray-600">
+                        {invitations.map((invitation: any) => (
+                          <tr key={invitation._id}>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                              {invitation.email}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                              {invitation.role}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                              {invitation.invitedBy?.name || 'Unknown'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                              <button
+                                onClick={() => handleRevokeInvitation(invitation._id)}
+                                className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300"
+                              >
+                                Revoke
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {invitations.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="px-6 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                              No pending invitations
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Members List */}
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-100 dark:bg-gray-600">
+                <tr>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    Member
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    Role
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    Joined
+                  </th>
+                  {isSystemAdmin && (
+                    <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-700 divide-y divide-gray-200 dark:divide-gray-600">
+                {members.map((member: IOrganizationMember) => (
+                  <tr key={member.user}>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm font-medium text-gray-900 dark:text-white">
+                        {member.user}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {isSystemAdmin ? (
+                        <select
+                          value={member.role}
+                          onChange={(e) => handleUpdateRole(member.user, e.target.value)}
+                          className="text-sm rounded-lg border border-gray-300 dark:border-gray-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white"
+                        >
+                          <option value="member">Member</option>
+                          <option value="developer">Developer</option>
+                          <option value="tester">Tester</option>
+                          <option value="maintainer">Maintainer</option>
+                          <option value="projectManager">Project Manager</option>
+                          <option value="admin">Admin</option>
+                          <option value="systemAdmin">System Admin</option>
+                        </select>
+                      ) : (
+                        <span className="text-sm text-gray-500 dark:text-gray-400">
+                          {member.role}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                      {new Date(member.joinedAt).toLocaleDateString()}
+                    </td>
+                    {isSystemAdmin && (
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <button
+                          onClick={() => handleRemoveMember(member.user)}
+                          className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300"
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {showCreateForm && isSystemAdmin && (
         <form onSubmit={handleCreateProject} className="mb-8 p-6 bg-gray-50 dark:bg-gray-700 rounded-xl border border-gray-200 dark:border-gray-600 shadow-lg transition-all duration-300">
           <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-4">Create New Project</h3>
           <div className="mb-4">
@@ -129,12 +421,22 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({ organizat
             </div>
             <h4 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">No projects yet</h4>
             <p className="mt-2 text-gray-500 dark:text-gray-400">
-              Get started by creating a new project.
+              {isSystemAdmin 
+                ? "Get started by creating a new project." 
+                : "No projects available. Contact your system administrator to create projects."}
             </p>
+            {isSystemAdmin && (
+              <button
+                onClick={() => setShowCreateForm(true)}
+                className="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition duration-200"
+              >
+                Create Project
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {projects.map((project) => (
+            {projects.map((project: IProject) => (
               <div
                 key={project._id}
                 onClick={() => onProjectSelect(project)}

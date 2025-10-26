@@ -17,6 +17,7 @@ import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
 import organizationRoutes from './routes/organizationRoutes';
 import tenantRoutes from './routes/tenantRoutes';
+import invitationRoutes from './routes/invitationRoutes';
 
 // Import middleware
 import { authenticateToken } from './middleware/authMiddleware';
@@ -53,6 +54,7 @@ app.use('/api/ai', authenticateToken, aiRoutes);
 app.use('/api/users', authenticateToken, userRoutes);
 app.use('/api/organizations', authenticateToken, organizationRoutes);
 app.use('/api/tenants', authenticateToken, tenantRoutes);
+app.use('/api', authenticateToken, invitationRoutes);
 
 // Connect to MongoDB
 const connectDB = async () => {

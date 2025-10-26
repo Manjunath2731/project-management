@@ -141,15 +141,15 @@ export const organizationApi = {
     }
   },
 
-  // Add member to organization
-  addMember: async (id: string, member: { email: string; role?: 'admin' | 'member' }) => {
-    const response = await fetch(`${API_BASE_URL}/organizations/${id}/members`, {
+  // Invite member to organization
+  inviteMember: async (id: string, member: { email: string; role?: string }) => {
+    const response = await fetch(`${API_BASE_URL}/organizations/${id}/invite`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(member)
     });
     if (!response.ok) {
-      throw new Error('Failed to add member');
+      throw new Error('Failed to invite member');
     }
     return response.json();
   },
@@ -162,6 +162,91 @@ export const organizationApi = {
     });
     if (!response.ok) {
       throw new Error('Failed to remove member');
+    }
+    return response.json();
+  },
+
+  // Update member role
+  updateMemberRole: async (id: string, memberId: string, role: string) => {
+    const response = await fetch(`${API_BASE_URL}/organizations/${id}/members/${memberId}/role`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ role })
+    });
+    if (!response.ok) {
+      throw new Error('Failed to update member role');
+    }
+    return response.json();
+  },
+
+  // Get organization members
+  getOrganizationMembers: async (id: string) => {
+    const response = await fetch(`${API_BASE_URL}/organizations/${id}/members`, {
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      throw new Error('Failed to fetch organization members');
+    }
+    return response.json();
+  }
+};
+
+// Invitation API
+export const invitationApi = {
+  // Get user's pending invitations
+  getUserInvitations: async () => {
+    const response = await fetch(`${API_BASE_URL}/invitations`, {
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      throw new Error('Failed to fetch invitations');
+    }
+    return response.json();
+  },
+
+  // Accept invitation
+  acceptInvitation: async (token: string) => {
+    const response = await fetch(`${API_BASE_URL}/invitations/accept/${token}`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      throw new Error('Failed to accept invitation');
+    }
+    return response.json();
+  },
+
+  // Decline invitation
+  declineInvitation: async (token: string) => {
+    const response = await fetch(`${API_BASE_URL}/invitations/decline/${token}`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      throw new Error('Failed to decline invitation');
+    }
+    return response.json();
+  },
+
+  // Get organization invitations (system admin only)
+  getOrganizationInvitations: async (organizationId: string) => {
+    const response = await fetch(`${API_BASE_URL}/organizations/${organizationId}/invitations`, {
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      throw new Error('Failed to fetch organization invitations');
+    }
+    return response.json();
+  },
+
+  // Revoke invitation (system admin only)
+  revokeInvitation: async (organizationId: string, invitationId: string) => {
+    const response = await fetch(`${API_BASE_URL}/organizations/${organizationId}/invitations/${invitationId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      throw new Error('Failed to revoke invitation');
     }
     return response.json();
   }
@@ -227,6 +312,19 @@ export const projectApi = {
       throw new Error('Failed to delete project');
     }
   },
+
+  // Assign project manager
+  assignProjectManager: async (id: string, projectManagerId: string) => {
+    const response = await fetch(`${API_BASE_URL}/projects/${id}/assign-manager`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ projectManagerId })
+    });
+    if (!response.ok) {
+      throw new Error('Failed to assign project manager');
+    }
+    return response.json();
+  },
 };
 
 // Tasks API
@@ -243,7 +341,7 @@ export const taskApi = {
   },
 
   // Create a new task
-  createTask: async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string }) => {
+  createTask: async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string; assigneeId?: string }) => {
     const response = await fetch(`${API_BASE_URL}/tasks`, {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -256,7 +354,7 @@ export const taskApi = {
   },
 
   // Update a task
-  updateTask: async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done' }>) => {
+  updateTask: async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done'; assigneeId?: string }>) => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
       method: 'PUT',
       headers: getAuthHeaders(),
@@ -288,6 +386,19 @@ export const taskApi = {
     });
     if (!response.ok) {
       throw new Error('Failed to move task');
+    }
+    return response.json();
+  },
+
+  // Assign task to user
+  assignTask: async (id: string, assigneeId: string) => {
+    const response = await fetch(`${API_BASE_URL}/tasks/${id}/assign`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ assigneeId })
+    });
+    if (!response.ok) {
+      throw new Error('Failed to assign task');
     }
     return response.json();
   },

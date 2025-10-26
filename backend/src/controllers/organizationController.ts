@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import Organization, { IOrganization } from '../models/Organization';
+import Organization, { IOrganization, MemberRole } from '../models/Organization';
 import User from '../models/User';
 import Tenant from '../models/Tenant';
 import { TenantService } from '../services/tenantService';
@@ -18,7 +18,7 @@ export const createOrganization = async (req: Request, res: Response): Promise<v
       owner: userId,
       members: [{
         user: userId,
-        role: 'admin',
+        role: 'systemAdmin', // Owner becomes system admin by default
         joinedAt: new Date()
       }]
     });
@@ -49,7 +49,7 @@ export const createOrganization = async (req: Request, res: Response): Promise<v
           owner: userId,
           members: [{
             user: userId,
-            role: 'admin',
+            role: 'systemAdmin', // Owner becomes system admin by default
             joinedAt: new Date()
           }]
         });
@@ -149,15 +149,15 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
     const { name, description } = req.body;
     const userId = (req as any).user.userId;
     
-    // Check if user is admin of the organization (check reference in main database)
+    // Check if user is system admin of the organization (check reference in main database)
     const organizationRef = await Organization.findOne({
       _id: id,
       'members.user': userId,
-      'members.role': 'admin'
+      'members.role': { $in: ['systemAdmin'] }
     });
     
     if (!organizationRef) {
-      res.status(403).json({ message: 'Access denied. Admin rights required.' });
+      res.status(403).json({ message: 'Access denied. System admin rights required.' });
       return;
     }
     
@@ -228,77 +228,12 @@ export const deleteOrganization = async (req: Request, res: Response): Promise<v
   }
 };
 
-// Add member to organization
+// Add member to organization (deprecated - use invitation system instead)
 export const addMember = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
-    const { email, role } = req.body;
-    const userId = (req as any).user.userId;
-    
-    // Check if user is admin of the organization (check reference in main database)
-    const organizationRef = await Organization.findOne({
-      _id: id,
-      'members.user': userId,
-      'members.role': 'admin'
+    res.status(400).json({ 
+      message: 'Direct member addition is not allowed. Please use the invitation system instead.' 
     });
-    
-    if (!organizationRef) {
-      res.status(403).json({ message: 'Access denied. Admin rights required.' });
-      return;
-    }
-    
-    // Find user by email
-    const user = await User.findOne({ email });
-    if (!user) {
-      res.status(404).json({ message: 'User not found' });
-      return;
-    }
-    
-    // Check if user is already a member (check reference in main database)
-    const isMember = organizationRef.members.some(
-      (member: any) => member.user.toString() === user._id.toString()
-    );
-    
-    if (isMember) {
-      res.status(400).json({ message: 'User is already a member of this organization' });
-      return;
-    }
-    
-    // Update reference in main database
-    await Organization.findByIdAndUpdate(id, {
-      $push: {
-        members: {
-          user: user._id,
-          role: role || 'member',
-          joinedAt: new Date()
-        }
-      }
-    });
-    
-    // If organization has a tenant, also add user to tenant database
-    if (organizationRef.tenant) {
-      try {
-        const tenantModels = await TenantDatabaseManager.getTenantModels(organizationRef.tenant.toString());
-        await tenantModels.Organization.findByIdAndUpdate(id, {
-          $push: {
-            members: {
-              user: user._id,
-              role: role || 'member',
-              joinedAt: new Date()
-            }
-          }
-        });
-      } catch (tenantError) {
-        console.error('Error updating organization in tenant database:', tenantError);
-      }
-    }
-    
-    // Add organization to user's organizations
-    await User.findByIdAndUpdate(user._id, {
-      $addToSet: { organizations: organizationRef._id }
-    });
-    
-    res.status(200).json({ message: 'Member added successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Error adding member', error });
   }
@@ -310,15 +245,15 @@ export const removeMember = async (req: Request, res: Response): Promise<void> =
     const { id, memberId } = req.params;
     const userId = (req as any).user.userId;
     
-    // Check if user is admin of the organization (check reference in main database)
+    // Check if user is system admin of the organization (check reference in main database)
     const organizationRef = await Organization.findOne({
       _id: id,
       'members.user': userId,
-      'members.role': 'admin'
+      'members.role': 'systemAdmin'
     });
     
     if (!organizationRef) {
-      res.status(403).json({ message: 'Access denied. Admin rights required.' });
+      res.status(403).json({ message: 'Access denied. System admin rights required.' });
       return;
     }
     
@@ -353,5 +288,86 @@ export const removeMember = async (req: Request, res: Response): Promise<void> =
     res.status(200).json({ message: 'Member removed successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Error removing member', error });
+  }
+};
+
+// Update member role
+export const updateMemberRole = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, memberId } = req.params;
+    const { role } = req.body;
+    const userId = (req as any).user.userId;
+    
+    // Check if user is system admin of the organization (check reference in main database)
+    const organizationRef = await Organization.findOne({
+      _id: id,
+      'members.user': userId,
+      'members.role': { $in: ['systemAdmin'] }
+    });
+    
+    if (!organizationRef) {
+      res.status(403).json({ message: 'Access denied. System admin rights required.' });
+      return;
+    }
+    
+    // Validate role
+    const validRoles: MemberRole[] = ['systemAdmin', 'projectManager', 'developer', 'maintainer', 'tester', 'admin', 'member'];
+    if (!validRoles.includes(role as MemberRole)) {
+      res.status(400).json({ message: 'Invalid role specified' });
+      return;
+    }
+    
+    // Check if trying to change owner's role
+    if (memberId === organizationRef.owner.toString()) {
+      res.status(400).json({ message: 'Cannot change role of organization owner' });
+      return;
+    }
+    
+    // Update reference in main database
+    await Organization.updateOne(
+      { _id: id, 'members.user': memberId },
+      { $set: { 'members.$.role': role } }
+    );
+    
+    // If organization has a tenant, also update role in tenant database
+    if (organizationRef.tenant) {
+      try {
+        const tenantModels = await TenantDatabaseManager.getTenantModels(organizationRef.tenant.toString());
+        await tenantModels.Organization.updateOne(
+          { _id: id, 'members.user': memberId },
+          { $set: { 'members.$.role': role } }
+        );
+      } catch (tenantError) {
+        console.error('Error updating organization in tenant database:', tenantError);
+      }
+    }
+    
+    res.status(200).json({ message: 'Member role updated successfully' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating member role', error });
+  }
+};
+
+// Get organization members
+export const getOrganizationMembers = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.userId;
+    
+    // Check if user is member of the organization
+    const organizationRef = await Organization.findOne({
+      _id: id,
+      'members.user': userId
+    });
+    
+    if (!organizationRef) {
+      res.status(403).json({ message: 'Access denied. You are not a member of this organization.' });
+      return;
+    }
+    
+    // Return members list
+    res.status(200).json(organizationRef.members);
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching organization members', error });
   }
 };

@@ -4,7 +4,8 @@ import {
   getProjectsByOrganization,
   getProjectById,
   updateProject,
-  deleteProject
+  deleteProject,
+  assignProjectManager
 } from '../controllers/projectController';
 
 const router = express.Router();
@@ -14,5 +15,6 @@ router.get('/organization/:organizationId', getProjectsByOrganization);
 router.get('/:id', getProjectById);
 router.put('/:id', updateProject);
 router.delete('/:id', deleteProject);
+router.put('/:id/assign-manager', assignProjectManager);
 
 export default router;

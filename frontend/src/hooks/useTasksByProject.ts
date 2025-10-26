@@ -27,7 +27,7 @@ export const useTasksByProject = (projectId: string | null) => {
     }
   };
 
-  const createTask = async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string }) => {
+  const createTask = async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string; assigneeId?: string }) => {
     try {
       const newTask = await taskApi.createTask(task);
       setTasks(prev => [newTask, ...prev]);
@@ -39,7 +39,7 @@ export const useTasksByProject = (projectId: string | null) => {
     }
   };
 
-  const updateTask = async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done' }>) => {
+  const updateTask = async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done'; assigneeId?: string }>) => {
     try {
       const updatedTask = await taskApi.updateTask(id, task);
       setTasks(prev => prev.map(t => t._id === id ? updatedTask : t));

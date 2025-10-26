@@ -6,7 +6,9 @@ import {
   updateOrganization,
   deleteOrganization,
   addMember,
-  removeMember
+  removeMember,
+  updateMemberRole,
+  getOrganizationMembers
 } from '../controllers/organizationController';
 
 const router = express.Router();
@@ -18,5 +20,7 @@ router.put('/:id', updateOrganization);
 router.delete('/:id', deleteOrganization);
 router.post('/:id/members', addMember);
 router.delete('/:id/members/:memberId', removeMember);
+router.put('/:id/members/:memberId/role', updateMemberRole);
+router.get('/:id/members', getOrganizationMembers);
 
 export default router;

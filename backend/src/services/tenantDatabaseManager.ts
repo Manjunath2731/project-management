@@ -113,7 +113,11 @@ export class TenantDatabaseManager {
       owner: { type: mongoose.Schema.Types.ObjectId, required: true },
       members: [{
         user: { type: mongoose.Schema.Types.ObjectId, required: true },
-        role: { type: String, enum: ['admin', 'member'], default: 'member' },
+        role: { 
+          type: String, 
+          enum: ['systemAdmin', 'projectManager', 'developer', 'maintainer', 'tester', 'admin', 'member'], 
+          default: 'member' 
+        },
         joinedAt: { type: Date, default: Date.now }
       }],
       projects: [{ type: mongoose.Schema.Types.ObjectId }],
@@ -142,7 +146,9 @@ export class TenantDatabaseManager {
       settings: {
         visibility: { type: String, enum: ['public', 'private'], default: 'private' },
         tags: [String]
-      }
+      },
+      // Project manager assigned to this project
+      projectManager: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
     }, { timestamps: true });
 
     const tenantTaskSchema = new mongoose.Schema({
@@ -151,6 +157,7 @@ export class TenantDatabaseManager {
       status: { type: String, enum: ['todo', 'inProgress', 'done'], default: 'todo' },
       projectId: { type: mongoose.Schema.Types.ObjectId, required: true },
       organization: { type: mongoose.Schema.Types.ObjectId, required: true },
+      // Assignee for this task
       assignee: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       dueDate: Date,
       priority: { type: String, enum: ['low', 'medium', 'high'], default: 'medium' },
@@ -158,7 +165,9 @@ export class TenantDatabaseManager {
         name: String,
         url: String,
         uploadedAt: { type: Date, default: Date.now }
-      }]
+      }],
+      // User who created the task
+      createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
     }, { timestamps: true });
 
     // Create models for this tenant

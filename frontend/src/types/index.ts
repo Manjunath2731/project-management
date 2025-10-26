@@ -11,16 +11,20 @@ export interface IUser {
   updatedAt: string;
 }
 
+export type MemberRole = 'systemAdmin' | 'projectManager' | 'developer' | 'maintainer' | 'tester' | 'admin' | 'member';
+
+export interface IOrganizationMember {
+  user: string;
+  role: MemberRole;
+  joinedAt: string;
+}
+
 export interface IOrganization {
   _id: string;
   name: string;
   description?: string;
   owner: string;
-  members: {
-    user: string;
-    role: 'admin' | 'member';
-    joinedAt: string;
-  }[];
+  members: IOrganizationMember[];
   projects: string[];
   createdAt: string;
   updatedAt: string;
@@ -32,6 +36,7 @@ export interface IProject {
   description: string;
   createdDate: string;
   organization: string;
+  projectManager?: string;
 }
 
 export interface ITask {
@@ -41,6 +46,10 @@ export interface ITask {
   status: 'todo' | 'inProgress' | 'done';
   projectId: string;
   organization: string;
+  assignee?: string;
+  createdBy: string;
+  dueDate?: string;
+  priority: 'low' | 'medium' | 'high';
   createdAt: string;
   updatedAt: string;
 }

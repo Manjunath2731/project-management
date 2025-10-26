@@ -9,7 +9,7 @@ import { TenantDatabaseManager } from '../services/tenantDatabaseManager';
 export const createTask = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = (req as any).user.userId;
-    const { title, description, status, projectId } = req.body;
+    const { title, description, status, projectId, assigneeId } = req.body;
     
     // We need to find which tenant this project belongs to
     // First, get all organizations the user belongs to
@@ -34,12 +34,55 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
               continue; // User is not member of this organization
             }
             
+            // Check if user has permission to create tasks (systemAdmin, projectManager, or assigned PM)
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin', 'projectManager'];
+            let canCreate = allowedRoles.includes(member.role);
+            
+            // Project managers can create tasks for their projects
+            if (member.role === 'projectManager' && tenantProject.projectManager?.toString() === userId) {
+              canCreate = true;
+            }
+            
+            if (!canCreate) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins and assigned Project Managers can create tasks.' 
+              });
+              return;
+            }
+            
+            // If assignee is specified, verify they are a member of the organization
+            if (assigneeId) {
+              const isMember = organization.members.some(
+                (m: any) => m.user.toString() === assigneeId
+              );
+              
+              if (!isMember) {
+                res.status(400).json({ 
+                  message: 'Assigned user is not a member of this organization.' 
+                });
+                return;
+              }
+            }
+            
             const tenantTask = new tenantModels.Task({
               title,
               description,
               status,
               projectId,
-              organization: org._id
+              organization: org._id,
+              assignee: assigneeId,
+              createdBy: userId
             });
             
             const savedTask = await tenantTask.save();
@@ -112,7 +155,7 @@ export const updateTask = async (req: Request, res: Response): Promise<void> => 
   try {
     const userId = (req as any).user.userId;
     const { id } = req.params;
-    const { title, description, status } = req.body;
+    const { title, description, status, assigneeId } = req.body;
     
     // We need to find which tenant this task belongs to
     // First, get all organizations the user belongs to
@@ -137,9 +180,61 @@ export const updateTask = async (req: Request, res: Response): Promise<void> => 
               continue; // User is not member of this organization
             }
             
+            // Check if user has permission to update tasks
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin', 'projectManager'];
+            let canUpdate = allowedRoles.includes(member.role);
+            
+            // Project managers can update tasks in their projects
+            const tenantProject = await tenantModels.Project.findById(tenantTask.projectId);
+            if (member.role === 'projectManager' && tenantProject?.projectManager?.toString() === userId) {
+              canUpdate = true;
+            }
+            
+            // Task assignees can update their own tasks
+            if (tenantTask.assignee?.toString() === userId) {
+              canUpdate = true;
+            }
+            
+            // Task creators can update their own tasks
+            if (tenantTask.createdBy?.toString() === userId) {
+              canUpdate = true;
+            }
+            
+            if (!canUpdate) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins, assigned Project Managers, task creators, and task assignees can update tasks.' 
+              });
+              return;
+            }
+            
+            // If assignee is specified, verify they are a member of the organization
+            if (assigneeId) {
+              const isMember = organization.members.some(
+                (m: any) => m.user.toString() === assigneeId
+              );
+              
+              if (!isMember) {
+                res.status(400).json({ 
+                  message: 'Assigned user is not a member of this organization.' 
+                });
+                return;
+              }
+            }
+            
             const updatedTenantTask = await tenantModels.Task.findByIdAndUpdate(
               id,
-              { title, description, status },
+              { title, description, status, assignee: assigneeId },
               { new: true }
             );
             
@@ -187,6 +282,39 @@ export const deleteTask = async (req: Request, res: Response): Promise<void> => 
             
             if (!organization) {
               continue; // User is not member of this organization
+            }
+            
+            // Check if user has permission to delete tasks
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin', 'projectManager'];
+            let canDelete = allowedRoles.includes(member.role);
+            
+            // Project managers can delete tasks in their projects
+            const tenantProject = await tenantModels.Project.findById(tenantTask.projectId);
+            if (member && member.role === 'projectManager' && tenantProject?.projectManager?.toString() === userId) {
+              canDelete = true;
+            }
+            
+            // Task creators can delete their own tasks
+            if (tenantTask.createdBy?.toString() === userId) {
+              canDelete = true;
+            }
+            
+            if (!canDelete) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins, assigned Project Managers, and task creators can delete tasks.' 
+              });
+              return;
             }
             
             await tenantModels.Task.findByIdAndDelete(id);
@@ -238,6 +366,44 @@ export const moveTask = async (req: Request, res: Response): Promise<void> => {
               continue; // User is not member of this organization
             }
             
+            // Check if user has permission to move tasks
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin', 'projectManager'];
+            let canMove = allowedRoles.includes(member.role);
+            
+            // Project managers can move tasks in their projects
+            const tenantProject = await tenantModels.Project.findById(tenantTask.projectId);
+            if (member && member.role === 'projectManager' && tenantProject?.projectManager?.toString() === userId) {
+              canMove = true;
+            }
+            
+            // Task assignees can move their own tasks
+            if (tenantTask.assignee?.toString() === userId) {
+              canMove = true;
+            }
+            
+            // Task creators can move their own tasks
+            if (tenantTask.createdBy?.toString() === userId) {
+              canMove = true;
+            }
+            
+            if (!canMove) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins, assigned Project Managers, task creators, and task assignees can move tasks.' 
+              });
+              return;
+            }
+            
             const updatedTenantTask = await tenantModels.Task.findByIdAndUpdate(
               id,
               { status },
@@ -258,5 +424,98 @@ export const moveTask = async (req: Request, res: Response): Promise<void> => {
     return;
   } catch (error) {
     res.status(500).json({ message: 'Error moving task', error });
+  }
+};
+
+// Assign task to user
+export const assignTask = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = (req as any).user.userId;
+    const { id } = req.params;
+    const { assigneeId } = req.body;
+    
+    // We need to find which tenant this task belongs to
+    // First, get all organizations the user belongs to
+    const userOrganizations = await Organization.find({
+      'members.user': userId
+    }).populate('tenant');
+    
+    // Search in tenant databases for the task
+    for (const org of userOrganizations) {
+      if (org.tenant) {
+        try {
+          const tenantModels = await TenantDatabaseManager.getTenantModels(org.tenant.toString());
+          const tenantTask = await tenantModels.Task.findById(id);
+          if (tenantTask) {
+            // Check if user is member of this organization
+            const organization = await Organization.findOne({
+              _id: org._id,
+              'members.user': userId
+            });
+            
+            if (!organization) {
+              continue; // User is not member of this organization
+            }
+            
+            // Check if user has permission to assign tasks
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin', 'projectManager'];
+            let canAssign = allowedRoles.includes(member.role);
+            
+            // Project managers can assign tasks in their projects
+            const tenantProject = await tenantModels.Project.findById(tenantTask.projectId);
+            if (member && member.role === 'projectManager' && tenantProject?.projectManager?.toString() === userId) {
+              canAssign = true;
+            }
+            
+            if (!canAssign) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins and assigned Project Managers can assign tasks.' 
+              });
+              return;
+            }
+            
+            // Verify that the assigned user is a member of the organization
+            const isMember = organization.members.some(
+              (m: any) => m.user.toString() === assigneeId
+            );
+            
+            if (!isMember) {
+              res.status(400).json({ 
+                message: 'Assigned user is not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const updatedTenantTask = await tenantModels.Task.findByIdAndUpdate(
+              id,
+              { assignee: assigneeId },
+              { new: true }
+            );
+            
+            res.status(200).json(updatedTenantTask);
+            return;
+          }
+        } catch (tenantError) {
+          // Continue searching in other tenants
+          continue;
+        }
+      }
+    }
+    
+    res.status(404).json({ message: 'Task not found' });
+    return;
+  } catch (error) {
+    res.status(500).json({ message: 'Error assigning task', error });
   }
 };

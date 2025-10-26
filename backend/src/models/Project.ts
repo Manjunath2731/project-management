@@ -6,6 +6,7 @@ export interface IProject extends Document {
   createdDate: Date;
   organization: mongoose.Types.ObjectId;
   tenant: mongoose.Types.ObjectId; // Reference to tenant
+  projectManager?: mongoose.Types.ObjectId; // User assigned as project manager
 }
 
 // NOTE: This model should ONLY be used for tenant-specific databases.
@@ -34,6 +35,10 @@ const ProjectSchema: Schema = new Schema({
   tenant: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Tenant'
+  },
+  projectManager: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
   }
 }, {
   timestamps: true

@@ -4,7 +4,8 @@ import {
   getTasksByProject,
   updateTask,
   deleteTask,
-  moveTask
+  moveTask,
+  assignTask
 } from '../controllers/taskController';
 
 const router = express.Router({ mergeParams: true });
@@ -14,5 +15,6 @@ router.get('/project/:projectId', getTasksByProject);
 router.put('/:id', updateTask);
 router.delete('/:id', deleteTask);
 router.patch('/:id/move', moveTask);
+router.put('/:id/assign', assignTask);
 
 export default router;

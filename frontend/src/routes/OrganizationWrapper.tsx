@@ -50,6 +50,22 @@ const OrganizationWrapper: React.FC = () => {
     navigate('/');
   };
 
+  // Get user role for the current organization
+  const getUserRole = () => {
+    if (!user || !selectedOrganization) return 'member';
+    
+    // Make sure members array exists
+    if (!selectedOrganization.members || !Array.isArray(selectedOrganization.members)) {
+      return 'member';
+    }
+    
+    const member = selectedOrganization.members.find(
+      (m: any) => m.user === user._id
+    );
+    
+    return member ? member.role : 'member';
+  };
+
   if (!user) {
     return null;
   }
@@ -88,6 +104,7 @@ const OrganizationWrapper: React.FC = () => {
         organization={selectedOrganization}
         onBack={handleBackToOrganizations}
         onProjectSelect={handleSelectProject}
+        userRole={getUserRole()}
       />
     </DashboardLayout>
   );

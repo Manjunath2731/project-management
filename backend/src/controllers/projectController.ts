@@ -22,6 +22,19 @@ export const createProject = async (req: Request, res: Response): Promise<void> 
       return;
     }
     
+    // Check if user has permission to create projects (systemAdmin or projectManager)
+    const member = organization.members.find(
+      (m: any) => m.user.toString() === userId
+    );
+    
+    const allowedRoles = ['systemAdmin', 'projectManager'];
+    if (!member || !allowedRoles.includes(member.role)) {
+      res.status(403).json({ 
+        message: 'Access denied. Only System Admins and Project Managers can create projects.' 
+      });
+      return;
+    }
+    
     // Organizations must have a tenant
     if (!organization.tenant) {
       res.status(400).json({ message: 'Organization does not have a tenant. Please contact administrator.' });
@@ -36,7 +49,8 @@ export const createProject = async (req: Request, res: Response): Promise<void> 
       const tenantProject = new tenantModels.Project({
         name,
         description,
-        organization: organizationId
+        organization: organizationId,
+        projectManager: member.role === 'projectManager' ? userId : undefined // Auto-assign if creator is PM
       });
       
       const savedProject = await tenantProject.save();
@@ -159,6 +173,33 @@ export const updateProject = async (req: Request, res: Response): Promise<void> 
               continue; // User is not member of this organization
             }
             
+            // Check if user has permission to update projects (systemAdmin or projectManager of this project)
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin'];
+            let canUpdate = member && allowedRoles.includes(member.role);
+            
+            // Project managers can update their own projects
+            if (member && member.role === 'projectManager' && tenantProject.projectManager?.toString() === userId) {
+              canUpdate = true;
+            }
+            
+            if (!canUpdate) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins and assigned Project Managers can update projects.' 
+              });
+              return;
+            }
+            
             const updatedTenantProject = await tenantModels.Project.findByIdAndUpdate(
               id,
               { name, description },
@@ -211,6 +252,26 @@ export const deleteProject = async (req: Request, res: Response): Promise<void> 
               continue; // User is not member of this organization
             }
             
+            // Check if user has permission to delete projects (systemAdmin)
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin'];
+            if (!member || !allowedRoles.includes(member.role)) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins can delete projects.' 
+              });
+              return;
+            }
+            
             // First delete all tasks associated with the project
             await tenantModels.Task.deleteMany({ projectId: id });
             
@@ -231,5 +292,102 @@ export const deleteProject = async (req: Request, res: Response): Promise<void> 
     return;
   } catch (error) {
     res.status(500).json({ message: 'Error deleting project', error });
+  }
+};
+
+// Assign project manager to project
+export const assignProjectManager = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = (req as any).user.userId;
+    const { id } = req.params;
+    const { projectManagerId } = req.body;
+    
+    // We need to find which tenant this project belongs to
+    // First, get all organizations the user belongs to
+    const userOrganizations = await Organization.find({
+      'members.user': userId
+    }).populate('tenant');
+    
+    // Search in tenant databases for the project
+    for (const org of userOrganizations) {
+      if (org.tenant) {
+        try {
+          const tenantModels = await TenantDatabaseManager.getTenantModels(org.tenant.toString());
+          const tenantProject = await tenantModels.Project.findById(id);
+          if (tenantProject) {
+            // Check if user is member of this organization
+            const organization = await Organization.findOne({
+              _id: org._id,
+              'members.user': userId
+            });
+            
+            if (!organization) {
+              continue; // User is not member of this organization
+            }
+            
+            // Check if user has permission to assign project managers (systemAdmin)
+            const member = organization.members.find(
+              (m: any) => m.user.toString() === userId
+            );
+            
+            if (!member) {
+              res.status(403).json({ 
+                message: 'Access denied. You are not a member of this organization.' 
+              });
+              return;
+            }
+            
+            const allowedRoles = ['systemAdmin'];
+            if (!member || !allowedRoles.includes(member.role)) {
+              res.status(403).json({ 
+                message: 'Access denied. Only System Admins can assign project managers.' 
+              });
+              return;
+            }
+            
+            // Verify that the assigned user is a member of the organization
+            const isMember = organization.members.some(
+              (m: any) => m.user.toString() === projectManagerId
+            );
+            
+            if (!isMember) {
+              res.status(400).json({ 
+                message: 'Assigned user is not a member of this organization.' 
+              });
+              return;
+            }
+            
+            // Verify that the assigned user has project manager or system admin role
+            const assignedMember = organization.members.find(
+              (m: any) => m.user.toString() === projectManagerId
+            );
+            
+            if (!assignedMember || !['systemAdmin', 'projectManager'].includes(assignedMember.role)) {
+              res.status(400).json({ 
+                message: 'Assigned user must have Project Manager or System Admin role.' 
+              });
+              return;
+            }
+            
+            const updatedTenantProject = await tenantModels.Project.findByIdAndUpdate(
+              id,
+              { projectManager: projectManagerId },
+              { new: true }
+            );
+            
+            res.status(200).json(updatedTenantProject);
+            return;
+          }
+        } catch (tenantError) {
+          // Continue searching in other tenants
+          continue;
+        }
+      }
+    }
+    
+    res.status(404).json({ message: 'Project not found' });
+    return;
+  } catch (error) {
+    res.status(500).json({ message: 'Error assigning project manager', error });
   }
 };
