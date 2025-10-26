@@ -1,30 +1,28 @@
-import React, { useState } from 'react';
+import React from 'react';
 import UserSettings from '../components/UserSettings';
 import DashboardLayout from '../components/DashboardLayout';
-import { useAuth } from '../hooks/useAuth';
-import { organizationApi, projectApi } from '../services/apiService';
-import type { IOrganization, IProject } from '../types';
+import { useAppDispatch, useAppSelector } from '../hooks/useAppSelector';
+import { logout } from '../store/authSlice';
 import { useNavigate } from 'react-router-dom';
 
 const SettingsWrapper: React.FC = () => {
-  const { user, logout } = useAuth();
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const [organizations, setOrganizations] = useState<IOrganization[]>([]);
-  const [selectedOrganization, setSelectedOrganization] = useState<IOrganization | null>(null);
-  const [projects, setProjects] = useState<IProject[]>([]);
-  const [loading, setLoading] = useState(true);
+  
+  const { user } = useAppSelector((state: any) => state.auth);
+  const { organizations, selectedOrganization } = useAppSelector((state: any) => state.organizations);
+  const { projects } = useAppSelector((state: any) => state.projects);
 
-  const handleSelectOrganization = async (org: IOrganization) => {
-    setSelectedOrganization(org);
+  const handleSelectOrganization = (org: any) => {
     navigate(`/organization/${org._id}`);
   };
 
-  const handleSelectProject = (project: IProject) => {
+  const handleSelectProject = (project: any) => {
     navigate(`/project/${project._id}`);
   };
 
   const handleLogout = () => {
-    logout();
+    dispatch(logout());
     navigate('/');
   };
 

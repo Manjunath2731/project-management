@@ -1,16 +1,44 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../hooks/useAppSelector';
+import { fetchUserProfile } from '../store/authSlice';
 import LandingPage from '../components/LandingPage';
 import DashboardWrapper from './DashboardWrapper';
 import OrganizationWrapper from './OrganizationWrapper';
 import ProjectWrapper from './ProjectWrapper';
 import SettingsWrapper from './SettingsWrapper';
-import { useAuth } from '../hooks/useAuth';
 
 const AppRoutes: React.FC = () => {
-  const { isAuthenticated, loading } = useAuth();
+  const dispatch = useAppDispatch();
+  const authState: any = useAppSelector((state: any) => state.auth);
 
-  if (loading) {
+  useEffect(() => {
+    // Check for token in URL or localStorage and fetch user profile
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token');
+    
+    if (token) {
+      // Save the token to localStorage
+      localStorage.setItem('token', token);
+      
+      // Remove the token from the URL
+      urlParams.delete('token');
+      const newUrl = `${window.location.pathname}${urlParams.toString() ? '?' + urlParams.toString() : ''}`;
+      window.history.replaceState({}, document.title, newUrl);
+      
+      // Fetch user profile
+      dispatch(fetchUserProfile());
+    } else {
+      // Check for existing token in localStorage
+      const existingToken = localStorage.getItem('token');
+      if (existingToken) {
+        // Fetch user profile if we have a token
+        dispatch(fetchUserProfile());
+      }
+    }
+  }, [dispatch]);
+
+  if (authState.loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
@@ -31,7 +59,7 @@ const AppRoutes: React.FC = () => {
         {/* Public routes */}
         <Route 
           path="/" 
-          element={isAuthenticated ? <Navigate to="/dashboard" /> : <LandingPage onSignIn={handleSignIn} />} 
+          element={authState.isAuthenticated ? <Navigate to="/dashboard" /> : <LandingPage onSignIn={handleSignIn} />} 
         />
         
         {/* Protected routes */}
@@ -41,7 +69,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/settings" element={<SettingsWrapper />} />
         
         {/* Catch all */}
-        <Route path="*" element={<Navigate to={isAuthenticated ? "/dashboard" : "/"} />} />
+        <Route path="*" element={<Navigate to={authState.isAuthenticated ? "/dashboard" : "/"} />} />
       </Routes>
     </Router>
   );

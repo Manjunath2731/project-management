@@ -1,53 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import OrganizationSelector from '../components/OrganizationSelector';
 import DashboardLayout from '../components/DashboardLayout';
-import { useAuth } from '../hooks/useAuth';
-import { organizationApi, projectApi } from '../services/apiService';
-import type { IOrganization, IProject } from '../types';
+import { useAppDispatch, useAppSelector } from '../hooks/useAppSelector';
+import { fetchOrganizations, setSelectedOrganization } from '../store/organizationSlice';
+import { logout } from '../store/authSlice';
 import { useNavigate } from 'react-router-dom';
 
 const DashboardWrapper: React.FC = () => {
-  const { user, logout } = useAuth();
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const [organizations, setOrganizations] = useState<IOrganization[]>([]);
-  const [selectedOrganization, setSelectedOrganization] = useState<IOrganization | null>(null);
-  const [projects, setProjects] = useState<IProject[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAppSelector((state: any) => state.auth);
+  const { organizations, selectedOrganization } = useAppSelector((state: any) => state.organizations);
+  const { projects } = useAppSelector((state: any) => state.projects);
 
   useEffect(() => {
     if (user) {
-      fetchOrganizations();
+      dispatch(fetchOrganizations());
     }
-  }, [user]);
+  }, [user, dispatch]);
 
-  const fetchOrganizations = async () => {
-    try {
-      setLoading(true);
-      const orgs = await organizationApi.getUserOrganizations();
-      setOrganizations(orgs);
-      
-      // If there's only one organization, select it by default
-      if (orgs.length === 1) {
-        handleSelectOrganization(orgs[0]);
-      }
-    } catch (err) {
-      console.error('Error fetching organizations:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSelectOrganization = async (org: IOrganization) => {
-    setSelectedOrganization(org);
+  const handleSelectOrganization = (org: any) => {
+    dispatch(setSelectedOrganization(org));
     navigate(`/organization/${org._id}`);
   };
 
-  const handleSelectProject = (project: IProject) => {
+  const handleSelectProject = (project: any) => {
     navigate(`/project/${project._id}`);
   };
 
   const handleLogout = () => {
-    logout();
+    dispatch(logout());
     navigate('/');
   };
 

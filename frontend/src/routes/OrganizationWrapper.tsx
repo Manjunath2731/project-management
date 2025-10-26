@@ -1,63 +1,43 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import OrganizationDashboard from '../components/OrganizationDashboard';
 import DashboardLayout from '../components/DashboardLayout';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
-import { organizationApi, projectApi } from '../services/apiService';
-import type { IOrganization, IProject } from '../types';
+import { useAppDispatch, useAppSelector } from '../hooks/useAppSelector';
+import { fetchOrganizations, setSelectedOrganization } from '../store/organizationSlice';
+import { fetchProjectsByOrganization } from '../store/projectSlice';
+import { logout } from '../store/authSlice';
 
 const OrganizationWrapper: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
-  const [organizations, setOrganizations] = useState<IOrganization[]>([]);
-  const [selectedOrganization, setSelectedOrganization] = useState<IOrganization | null>(null);
-  const [projects, setProjects] = useState<IProject[]>([]);
-  const [loading, setLoading] = useState(true);
+  const dispatch = useAppDispatch();
+  
+  const { user } = useAppSelector((state: any) => state.auth);
+  const { organizations, selectedOrganization } = useAppSelector((state: any) => state.organizations);
+  const { projects } = useAppSelector((state: any) => state.projects);
 
   useEffect(() => {
     if (user) {
-      fetchOrganizations();
+      dispatch(fetchOrganizations()).then((result: any) => {
+        // Find the selected organization
+        const org = result.payload?.find((o: any) => o._id === orgId) || null;
+        if (org) {
+          dispatch(setSelectedOrganization(org));
+          dispatch(fetchProjectsByOrganization(org._id));
+        }
+      });
     }
-  }, [user]);
+  }, [user, orgId, dispatch]);
 
-  const fetchOrganizations = async () => {
-    try {
-      setLoading(true);
-      const orgs = await organizationApi.getUserOrganizations();
-      setOrganizations(orgs);
-      
-      // Find the selected organization
-      const org = orgs.find((o: IOrganization) => o._id === orgId) || null;
-      setSelectedOrganization(org);
-      
-      // Fetch projects if organization is found
-      if (org) {
-        const orgProjects = await projectApi.getProjectsByOrganization(org._id);
-        setProjects(orgProjects);
-      }
-    } catch (err) {
-      console.error('Error fetching organizations:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSelectOrganization = async (org: IOrganization) => {
-    setSelectedOrganization(org);
+  const handleSelectOrganization = (org: any) => {
+    dispatch(setSelectedOrganization(org));
     navigate(`/organization/${org._id}`);
     
     // Fetch projects for the selected organization
-    try {
-      const orgProjects = await projectApi.getProjectsByOrganization(org._id);
-      setProjects(orgProjects);
-    } catch (err) {
-      console.error('Error fetching projects:', err);
-      setProjects([]);
-    }
+    dispatch(fetchProjectsByOrganization(org._id));
   };
 
-  const handleSelectProject = (project: IProject) => {
+  const handleSelectProject = (project: any) => {
     navigate(`/project/${project._id}`);
   };
 
@@ -66,7 +46,7 @@ const OrganizationWrapper: React.FC = () => {
   };
 
   const handleLogout = () => {
-    logout();
+    dispatch(logout());
     navigate('/');
   };
 
