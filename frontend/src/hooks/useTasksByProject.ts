@@ -27,7 +27,15 @@ export const useTasksByProject = (projectId: string | null) => {
     }
   };
 
-  const createTask = async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string; assigneeId?: string }) => {
+  const createTask = async (task: { 
+    title: string; 
+    description: string; 
+    status: 'todo' | 'inProgress' | 'done'; 
+    projectId: string; 
+    assigneeId?: string;
+    priority?: 'low' | 'medium' | 'high';
+    dueDate?: string;
+  }) => {
     try {
       const newTask = await taskApi.createTask(task);
       setTasks(prev => [newTask, ...prev]);
@@ -39,7 +47,15 @@ export const useTasksByProject = (projectId: string | null) => {
     }
   };
 
-  const updateTask = async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done'; assigneeId?: string }>) => {
+  const updateTask = async (id: string, task: Partial<{ 
+    title: string; 
+    description: string; 
+    status: 'todo' | 'inProgress' | 'done'; 
+    assigneeId?: string;
+    assignee?: string;
+    priority?: 'low' | 'medium' | 'high';
+    dueDate?: string;
+  }>) => {
     try {
       const updatedTask = await taskApi.updateTask(id, task);
       setTasks(prev => prev.map(t => t._id === id ? updatedTask : t));
@@ -74,6 +90,18 @@ export const useTasksByProject = (projectId: string | null) => {
     }
   };
 
+  const assignTask = async (id: string, assigneeId: string) => {
+    try {
+      const updatedTask = await taskApi.assignTask(id, assigneeId);
+      setTasks(prev => prev.map(t => t._id === id ? updatedTask : t));
+      return updatedTask;
+    } catch (err) {
+      setError('Failed to assign task');
+      console.error(err);
+      throw err;
+    }
+  };
+
   useEffect(() => {
     fetchTasks();
   }, [projectId]);
@@ -86,6 +114,7 @@ export const useTasksByProject = (projectId: string | null) => {
     createTask,
     updateTask,
     deleteTask,
-    moveTask
+    moveTask,
+    assignTask
   };
 };

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { taskApi } from '../services/api';
+import { taskApi } from '../services/apiService'; // Use apiService instead of api
 import type { Task } from '../services/api';
 
 export const useTasks = (projectId: string | null) => {
@@ -74,6 +74,18 @@ export const useTasks = (projectId: string | null) => {
     }
   };
 
+  const assignTask = async (id: string, assigneeId: string) => {
+    try {
+      const updatedTask = await taskApi.assignTask(id, assigneeId);
+      setTasks(prev => prev.map(t => t._id === id ? updatedTask : t));
+      return updatedTask;
+    } catch (err) {
+      setError('Failed to assign task');
+      console.error(err);
+      throw err;
+    }
+  };
+
   useEffect(() => {
     fetchTasks();
   }, [projectId]);
@@ -86,6 +98,7 @@ export const useTasks = (projectId: string | null) => {
     createTask,
     updateTask,
     deleteTask,
-    moveTask
+    moveTask,
+    assignTask // Add assignTask to the return object
   };
 };

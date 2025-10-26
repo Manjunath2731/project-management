@@ -3,11 +3,13 @@ import type { IProject, ITask } from '../types';
 import { useTasksByProject } from '../hooks/useTasksByProject';
 import { taskApi } from '../services/apiService';
 import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
+import { useAppSelector } from '../hooks/useAppSelector';
 
 interface NotionBoardProps {
   project: IProject;
   onBack: () => void;
   organizationId: string;
+  userRole?: string;
 }
 
 type ViewMode = 'board' | 'table';
@@ -27,7 +29,8 @@ interface BoardColumn {
   icon: string;
 }
 
-const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organizationId }) => {
+const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organizationId, userRole = 'member' }) => {
+  const { user } = useAppSelector((state: any) => state.auth);
   const { tasks, loading, error, createTask, moveTask } = useTasksByProject(project._id);
   const { members } = useOrganizationMembers(organizationId);
 
@@ -66,6 +69,31 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
     low: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600',
     medium: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700',
     high: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200 border border-red-300 dark:border-red-700'
+  };
+
+  // Check if user can assign tasks (system admin or project manager)
+  const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
+
+  // Check if user can move tasks (assigned member or those with assignment permissions)
+  const canMoveTask = (task: ITask) => {
+    // System admins and project managers can always move tasks
+    if (canAssignTasks) return true;
+    
+    // Assigned members can move their own tasks
+    return task.assignee === user?._id;
+  };
+
+  // Handle task assignment
+  const handleAssignTask = async (taskId: string, assigneeId: string) => {
+    if (!canAssignTasks) return;
+    
+    try {
+      await taskApi.assignTask(taskId, assigneeId);
+      // Refresh tasks
+      window.location.reload();
+    } catch (err) {
+      console.error('Failed to assign task', err);
+    }
   };
 
   // Load saved board configuration
@@ -138,8 +166,8 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
         title: quickAddTitle,
         description: '',
         status,
-        projectId: project._id,
-        priority: 'medium'
+        projectId: project._id
+        // Note: Priority is not supported in createTask, it defaults to 'medium'
       });
       setQuickAddTitle('');
       setQuickAddColumn(null);
@@ -185,8 +213,14 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
   };
 
   // Drag and drop handlers
-  const handleDragStart = (e: React.DragEvent, taskId: string) => {
-    setDraggedTaskId(taskId);
+  const handleDragStart = (e: React.DragEvent, task: ITask) => {
+    // Only allow drag if user can move this task
+    if (!canMoveTask(task)) {
+      e.preventDefault();
+      return;
+    }
+    
+    setDraggedTaskId(task._id);
     e.dataTransfer.effectAllowed = 'move';
   };
 
@@ -198,6 +232,16 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
   const handleDrop = async (e: React.DragEvent, status: 'todo' | 'inProgress' | 'done') => {
     e.preventDefault();
     if (!draggedTaskId) return;
+
+    // Find the dragged task
+    const task = tasks.find(t => t._id === draggedTaskId);
+    if (!task) return;
+
+    // Check if user can move this task
+    if (!canMoveTask(task)) {
+      setDraggedTaskId(null);
+      return;
+    }
 
     try {
       await moveTask(draggedTaskId, status);
@@ -428,13 +472,13 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                     {columnTasks.map((task) => (
                       <div
                         key={task._id}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, task._id)}
+                        draggable={canMoveTask(task)}
+                        onDragStart={(e) => handleDragStart(e, task)}
                         onDragEnd={handleDragEnd}
                         onClick={() => openTaskModal(task)}
                         className={`bg-white dark:bg-gray-800 rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border border-gray-200 dark:border-gray-700 ${
                           draggedTaskId === task._id ? 'opacity-50' : ''
-                        }`}
+                        } ${!canMoveTask(task) ? 'cursor-not-allowed opacity-75' : ''}`}
                       >
                         {/* Title */}
                         <div className="font-medium text-gray-900 dark:text-white text-sm mb-2">
@@ -588,10 +632,13 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                           value={task.assignee || ''}
                           onChange={(e) => {
                             e.stopPropagation();
-                            updateTaskProperty(task._id, 'assignee', e.target.value || null);
+                            if (canAssignTasks) {
+                              updateTaskProperty(task._id, 'assignee', e.target.value || null);
+                            }
                           }}
                           onClick={(e) => e.stopPropagation()}
                           className="text-xs px-2 py-1 rounded bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600"
+                          disabled={!canAssignTasks}
                         >
                           <option value="">Unassigned</option>
                           {members.map((member) => (
@@ -782,8 +829,13 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                   </label>
                   <select
                     value={selectedTask.assignee || ''}
-                    onChange={(e) => updateTaskProperty(selectedTask._id, 'assignee', e.target.value || null)}
+                    onChange={(e) => {
+                      if (canAssignTasks) {
+                        updateTaskProperty(selectedTask._id, 'assignee', e.target.value || null);
+                      }
+                    }}
                     className="w-full px-3 py-2 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-0"
+                    disabled={!canAssignTasks}
                   >
                     <option value="">Unassigned</option>
                     {members.map((member) => (
@@ -792,6 +844,11 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                       </option>
                     ))}
                   </select>
+                  {!canAssignTasks && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      Only system admins and project managers can assign tasks
+                    </p>
+                  )}
                 </div>
 
                 <div>

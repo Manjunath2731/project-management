@@ -25,6 +25,9 @@ export interface Task {
   projectId: string;
   createdAt: string;
   updatedAt: string;
+  assignee?: string;
+  priority?: 'low' | 'medium' | 'high';
+  dueDate?: string;
 }
 
 // Projects API
@@ -148,6 +151,19 @@ export const taskApi = {
     });
     if (!response.ok) {
       throw new Error('Failed to move task');
+    }
+    return response.json();
+  },
+
+  // Assign task to user
+  assignTask: async (id: string, assigneeId: string): Promise<Task> => {
+    const response = await fetch(`${API_BASE_URL}/tasks/${id}/assign`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ assigneeId }),
+    });
+    if (!response.ok) {
+      throw new Error('Failed to assign task');
     }
     return response.json();
   },
