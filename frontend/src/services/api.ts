@@ -1,6 +1,15 @@
 // api.ts
 const API_BASE_URL = 'http://localhost:5000/api';
 
+// Helper function to get auth headers
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('token');
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  };
+};
+
 export interface Project {
   _id: string;
   name: string;
@@ -22,7 +31,9 @@ export interface Task {
 export const projectApi = {
   // Get all projects
   getAllProjects: async (): Promise<Project[]> => {
-    const response = await fetch(`${API_BASE_URL}/projects`);
+    const response = await fetch(`${API_BASE_URL}/projects`, {
+      headers: getAuthHeaders()
+    });
     if (!response.ok) {
       throw new Error('Failed to fetch projects');
     }
@@ -31,7 +42,9 @@ export const projectApi = {
 
   // Get project by ID
   getProjectById: async (id: string): Promise<Project> => {
-    const response = await fetch(`${API_BASE_URL}/projects/${id}`);
+    const response = await fetch(`${API_BASE_URL}/projects/${id}`, {
+      headers: getAuthHeaders()
+    });
     if (!response.ok) {
       throw new Error('Failed to fetch project');
     }
@@ -42,9 +55,7 @@ export const projectApi = {
   createProject: async (project: Omit<Project, '_id' | 'createdDate'>): Promise<Project> => {
     const response = await fetch(`${API_BASE_URL}/projects`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(project),
     });
     if (!response.ok) {
@@ -57,9 +68,7 @@ export const projectApi = {
   updateProject: async (id: string, project: Partial<Omit<Project, '_id' | 'createdDate'>>): Promise<Project> => {
     const response = await fetch(`${API_BASE_URL}/projects/${id}`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(project),
     });
     if (!response.ok) {
@@ -72,6 +81,7 @@ export const projectApi = {
   deleteProject: async (id: string): Promise<void> => {
     const response = await fetch(`${API_BASE_URL}/projects/${id}`, {
       method: 'DELETE',
+      headers: getAuthHeaders()
     });
     if (!response.ok) {
       throw new Error('Failed to delete project');
@@ -83,7 +93,9 @@ export const projectApi = {
 export const taskApi = {
   // Get all tasks for a project
   getTasksByProject: async (projectId: string): Promise<Task[]> => {
-    const response = await fetch(`${API_BASE_URL}/tasks/project/${projectId}`);
+    const response = await fetch(`${API_BASE_URL}/tasks/project/${projectId}`, {
+      headers: getAuthHeaders()
+    });
     if (!response.ok) {
       throw new Error('Failed to fetch tasks');
     }
@@ -94,9 +106,7 @@ export const taskApi = {
   createTask: async (task: Omit<Task, '_id' | 'createdAt' | 'updatedAt'>): Promise<Task> => {
     const response = await fetch(`${API_BASE_URL}/tasks`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(task),
     });
     if (!response.ok) {
@@ -109,9 +119,7 @@ export const taskApi = {
   updateTask: async (id: string, task: Partial<Omit<Task, '_id' | 'createdAt' | 'updatedAt'>>): Promise<Task> => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(task),
     });
     if (!response.ok) {
@@ -124,6 +132,7 @@ export const taskApi = {
   deleteTask: async (id: string): Promise<void> => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
       method: 'DELETE',
+      headers: getAuthHeaders()
     });
     if (!response.ok) {
       throw new Error('Failed to delete task');
@@ -134,9 +143,7 @@ export const taskApi = {
   moveTask: async (id: string, status: 'todo' | 'inProgress' | 'done'): Promise<Task> => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}/move`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ status }),
     });
     if (!response.ok) {
@@ -150,7 +157,9 @@ export const taskApi = {
 export const aiApi = {
   // Summarize all tasks in a project
   summarizeProjectTasks: async (projectId: string): Promise<string> => {
-    const response = await fetch(`${API_BASE_URL}/ai/summarize/${projectId}`);
+    const response = await fetch(`${API_BASE_URL}/ai/summarize/${projectId}`, {
+      headers: getAuthHeaders()
+    });
     if (!response.ok) {
       throw new Error('Failed to summarize tasks');
     }
@@ -162,9 +171,7 @@ export const aiApi = {
   answerTaskQuestion: async (taskId: string, question: string): Promise<string> => {
     const response = await fetch(`${API_BASE_URL}/ai/answer/${taskId}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ question }),
     });
     if (!response.ok) {

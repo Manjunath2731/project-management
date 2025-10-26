@@ -1,15 +1,28 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
-import Task from '../models/Task';
+// Removed direct Task import - AI service should receive task data as parameters
+import User from '../models/User';
 
 dotenv.config();
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-
-export const summarizeTasks = async (projectId: string): Promise<string> => {
+// Updated to accept task data directly instead of querying the database
+export const summarizeTasks = async (tasks: any[], projectId: string, userId: string): Promise<string> => {
   try {
-    // Get all tasks for the project
-    const tasks = await Task.find({ projectId });
+    // Get user to access their API key and model preference
+    const user = await User.findById(userId);
+    
+    if (!user) {
+      throw new Error('User not found');
+    }
+    
+    // Use user's API key or fallback to environment variable
+    const apiKey = user.apiKey || process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error('No API key available');
+    }
+    
+    // Use user's model preference or fallback to default
+    const modelPreference = user.apiModel || 'gemini-pro-latest';
     
     if (tasks.length === 0) {
       return "No tasks found in this project.";
@@ -27,7 +40,8 @@ ${taskSummaries}
 Summary:`;
     
     // Generate summary using Gemini
-    const model = genAI.getGenerativeModel({ model: "gemini-pro-latest" });
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: modelPreference });
     const result = await model.generateContent(prompt);
     const response = await result.response;
     const text = response.text();
@@ -39,14 +53,24 @@ Summary:`;
   }
 };
 
-export const answerQuestion = async (question: string, taskId: string): Promise<string> => {
+// Updated to accept task data directly instead of querying the database
+export const answerQuestion = async (question: string, task: any, userId: string): Promise<string> => {
   try {
-    // Get the specific task
-    const task = await Task.findById(taskId);
+    // Get user to access their API key and model preference
+    const user = await User.findById(userId);
     
-    if (!task) {
-      throw new Error('Task not found');
+    if (!user) {
+      throw new Error('User not found');
     }
+    
+    // Use user's API key or fallback to environment variable
+    const apiKey = user.apiKey || process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error('No API key available');
+    }
+    
+    // Use user's model preference or fallback to default
+    const modelPreference = user.apiModel || 'gemini-pro-latest';
     
     const prompt = `Task: ${task.title}
 Description: ${task.description}
@@ -57,7 +81,8 @@ Question: ${question}
 Please provide a helpful answer based on the task information:`;
     
     // Generate answer using Gemini
-    const model = genAI.getGenerativeModel({ model: "gemini-pro-latest" });
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: modelPreference });
     const result = await model.generateContent(prompt);
     const response = await result.response;
     const text = response.text();

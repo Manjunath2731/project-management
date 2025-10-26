@@ -1,9 +1,13 @@
 import { Request, Response } from 'express';
 import { summarizeTasks, answerQuestion } from '../services/aiService';
+import Project from '../models/Project';
+import Organization from '../models/Organization';
+import { TenantDatabaseManager } from '../services/tenantDatabaseManager';
 
 // Summarize all tasks in a project
 export const summarizeProjectTasks = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = (req as any).user.userId;
     const { projectId } = req.params;
     
     if (!projectId) {
@@ -11,8 +15,46 @@ export const summarizeProjectTasks = async (req: Request, res: Response): Promis
       return;
     }
     
-    const summary = await summarizeTasks(projectId);
-    res.status(200).json({ summary });
+    // We need to find which tenant this project belongs to
+    // First, get all organizations the user belongs to
+    const userOrganizations = await Organization.find({
+      'members.user': userId
+    }).populate('tenant');
+    
+    // Search in tenant databases for the project and its tasks
+    for (const org of userOrganizations) {
+      if (org.tenant) {
+        try {
+          const tenantModels = await TenantDatabaseManager.getTenantModels(org.tenant.toString());
+          const tenantProject = await tenantModels.Project.findById(projectId);
+          if (tenantProject) {
+            // Check if user is member of this organization
+            const organization = await Organization.findOne({
+              _id: org._id,
+              'members.user': userId
+            });
+            
+            if (!organization) {
+              continue; // User is not member of this organization
+            }
+            
+            // Get tasks for this project from tenant database
+            const tasks = await tenantModels.Task.find({ projectId }).sort({ createdAt: -1 });
+            
+            // Pass tasks data to the AI service
+            const summary = await summarizeTasks(tasks, projectId, userId);
+            res.status(200).json({ summary });
+            return;
+          }
+        } catch (tenantError) {
+          // Continue searching in other tenants
+          continue;
+        }
+      }
+    }
+    
+    res.status(404).json({ message: 'Project not found' });
+    return;
   } catch (error) {
     res.status(500).json({ message: 'Error generating task summary', error });
   }
@@ -21,6 +63,7 @@ export const summarizeProjectTasks = async (req: Request, res: Response): Promis
 // Answer a question about a specific task
 export const answerTaskQuestion = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = (req as any).user.userId;
     const { taskId } = req.params;
     const { question } = req.body;
     
@@ -34,8 +77,43 @@ export const answerTaskQuestion = async (req: Request, res: Response): Promise<v
       return;
     }
     
-    const answer = await answerQuestion(question, taskId);
-    res.status(200).json({ answer });
+    // We need to find which tenant this task belongs to
+    // First, get all organizations the user belongs to
+    const userOrganizations = await Organization.find({
+      'members.user': userId
+    }).populate('tenant');
+    
+    // Search in tenant databases for the task
+    for (const org of userOrganizations) {
+      if (org.tenant) {
+        try {
+          const tenantModels = await TenantDatabaseManager.getTenantModels(org.tenant.toString());
+          const tenantTask = await tenantModels.Task.findById(taskId);
+          if (tenantTask) {
+            // Check if user is member of this organization
+            const organization = await Organization.findOne({
+              _id: org._id,
+              'members.user': userId
+            });
+            
+            if (!organization) {
+              continue; // User is not member of this organization
+            }
+            
+            // Pass task data to the AI service
+            const answer = await answerQuestion(question, tenantTask, userId);
+            res.status(200).json({ answer });
+            return;
+          }
+        } catch (tenantError) {
+          // Continue searching in other tenants
+          continue;
+        }
+      }
+    }
+    
+    res.status(404).json({ message: 'Task not found' });
+    return;
   } catch (error) {
     res.status(500).json({ message: 'Error answering question', error });
   }
