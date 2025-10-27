@@ -354,10 +354,13 @@ export const getOrganizationMembers = async (req: Request, res: Response): Promi
     const { id } = req.params;
     const userId = (req as any).user.userId;
     
-    // Check if user is member of the organization
+    // Check if user is member of the organization and populate user details
     const organizationRef = await Organization.findOne({
       _id: id,
       'members.user': userId
+    }).populate({
+      path: 'members.user',
+      select: 'name email picture googleId createdAt' // Select specific fields to return
     });
     
     if (!organizationRef) {
@@ -365,7 +368,7 @@ export const getOrganizationMembers = async (req: Request, res: Response): Promi
       return;
     }
     
-    // Return members list
+    // Return members list with populated user details
     res.status(200).json(organizationRef.members);
   } catch (error) {
     res.status(500).json({ message: 'Error fetching organization members', error });

@@ -14,7 +14,7 @@ export interface IUser {
 export type MemberRole = 'systemAdmin' | 'projectManager' | 'developer' | 'maintainer' | 'tester' | 'admin' | 'member';
 
 export interface IOrganizationMember {
-  user: string;
+  user: string | IUser; // Can be either ID string or populated user object
   role: MemberRole;
   joinedAt: string;
 }

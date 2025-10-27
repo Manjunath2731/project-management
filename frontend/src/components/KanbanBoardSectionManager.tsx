@@ -8,7 +8,7 @@ interface KanbanBoardSectionManagerProps {
 
 const KanbanBoardSectionManager: React.FC<KanbanBoardSectionManagerProps> = ({ organizationId, onSectionsUpdate }) => {
   const { sections, loading, error, createSection, updateSection, deleteSection } = useKanbanBoardSections(organizationId);
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(true);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [color, setColor] = useState('#3b82f6'); // Default blue color
@@ -22,14 +22,14 @@ const KanbanBoardSectionManager: React.FC<KanbanBoardSectionManagerProps> = ({ o
       await createSection({ 
         title, 
         color,
-        order
+        order,
+        organization: organizationId
       });
       // Reset form and hide it after successful creation
       resetForm();
       if (onSectionsUpdate) onSectionsUpdate([...sections]);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to create section', err);
-      // Error is already handled in the hook, so we don't need to do anything here
     }
   };
 
@@ -46,9 +46,8 @@ const KanbanBoardSectionManager: React.FC<KanbanBoardSectionManagerProps> = ({ o
       // Reset form and hide it after successful update
       resetForm();
       if (onSectionsUpdate) onSectionsUpdate([...sections]);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update section', err);
-      // Error is already handled in the hook, so we don't need to do anything here
     }
   };
 
@@ -99,7 +98,7 @@ const KanbanBoardSectionManager: React.FC<KanbanBoardSectionManagerProps> = ({ o
   );
   
   if (error) return (
-    <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6 mb-6 animate-fade-in">
+    <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6 mb-6">
       <div className="flex items-center gap-3">
         <svg className="w-6 h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -107,19 +106,15 @@ const KanbanBoardSectionManager: React.FC<KanbanBoardSectionManagerProps> = ({ o
         <h3 className="text-lg font-medium text-red-800 dark:text-red-200">Error loading sections</h3>
       </div>
       <p className="text-red-700 dark:text-red-300 mt-2">{error}</p>
-      {error.includes('Access denied') ? (
-        <p className="text-red-700 dark:text-red-300 mt-2">Only System Admins and Project Managers can manage board sections.</p>
-      ) : (
-        <button 
-          onClick={() => window.location.reload()}
-          className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors duration-200 flex items-center gap-2"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          Retry
-        </button>
-      )}
+      <button 
+        onClick={() => window.location.reload()}
+        className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors duration-200 flex items-center gap-2"
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Retry
+      </button>
     </div>
   );
 

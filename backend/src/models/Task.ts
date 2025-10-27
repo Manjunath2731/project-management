@@ -3,7 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface ITask extends Document {
   title: string;
   description: string;
-  status: string; // Dynamic status matching KanbanBoardSection title
+  status: 'todo' | 'inProgress' | 'done';
   projectId: mongoose.Types.ObjectId;
   organization: mongoose.Types.ObjectId;
   tenant: mongoose.Types.ObjectId; // Reference to tenant
@@ -29,8 +29,8 @@ const TaskSchema: Schema = new Schema({
   },
   status: {
     type: String,
-    required: true,
-    default: 'To Do' // Default to first section title
+    enum: ['todo', 'inProgress', 'done'],
+    default: 'todo'
   },
   projectId: {
     type: mongoose.Schema.Types.ObjectId,

@@ -20,14 +20,6 @@ export interface KanbanBoardSection {
   updatedAt: string;
 }
 
-// Define a separate interface for creating sections that matches the backend expectation
-export interface CreateKanbanBoardSection {
-  title: string;
-  color: string;
-  order: number;
-  organizationId: string;  // Changed from 'organization' to 'organizationId' to match backend
-}
-
 export const kanbanBoardSectionApi = {
   // Get all Kanban board sections for an organization
   getKanbanBoardSections: async (organizationId: string): Promise<KanbanBoardSection[]> => {
@@ -35,22 +27,20 @@ export const kanbanBoardSectionApi = {
       headers: getAuthHeaders()
     });
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || 'Failed to fetch Kanban board sections');
+      throw new Error('Failed to fetch Kanban board sections');
     }
     return response.json();
   },
 
   // Create a new Kanban board section
-  createKanbanBoardSection: async (section: CreateKanbanBoardSection): Promise<KanbanBoardSection> => {
+  createKanbanBoardSection: async (section: Omit<KanbanBoardSection, '_id' | 'createdAt' | 'updatedAt'>): Promise<KanbanBoardSection> => {
     const response = await fetch(`${API_BASE_URL}/kanban-board-sections`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(section)
     });
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || 'Failed to create Kanban board section');
+      throw new Error('Failed to create Kanban board section');
     }
     return response.json();
   },
@@ -63,8 +53,7 @@ export const kanbanBoardSectionApi = {
       body: JSON.stringify(section)
     });
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || 'Failed to update Kanban board section');
+      throw new Error('Failed to update Kanban board section');
     }
     return response.json();
   },
@@ -76,8 +65,7 @@ export const kanbanBoardSectionApi = {
       headers: getAuthHeaders()
     });
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || 'Failed to delete Kanban board section');
+      throw new Error('Failed to delete Kanban board section');
     }
   }
 };

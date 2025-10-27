@@ -21,7 +21,7 @@ export interface Task {
   _id: string;
   title: string;
   description: string;
-  status: string;
+  status: 'todo' | 'inProgress' | 'done';
   projectId: string;
   createdAt: string;
   updatedAt: string;
@@ -143,7 +143,7 @@ export const taskApi = {
   },
 
   // Move a task to a different column
-  moveTask: async (id: string, status: string): Promise<Task> => {
+  moveTask: async (id: string, status: 'todo' | 'inProgress' | 'done'): Promise<Task> => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}/move`, {
       method: 'PATCH',
       headers: getAuthHeaders(),

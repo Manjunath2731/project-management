@@ -48,6 +48,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [currentTask, setCurrentTask] = useState<TaskWithDetails | null>(null);
   const [sections, setSections] = useState<any[]>([]);
   const [sectionsLoading, setSectionsLoading] = useState(true);
+  const [selectedSectionForNewTask, setSelectedSectionForNewTask] = useState<string>(''); // Track which section to create task in
 
   // Refresh sections from database
   const refreshSections = async () => {
@@ -119,31 +120,31 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     return task.assignee === user?._id;
   };
 
-  const columns = sectionsLoading 
+  const columns = sectionsLoading
     ? [
-        { id: 'todo', title: 'To Do', color: 'gray', count: 0 },
-        { id: 'inProgress', title: 'In Progress', color: 'blue', count: 0 },
-        { id: 'done', title: 'Done', color: 'green', count: 0 }
-      ]
+      { id: 'todo', title: 'To Do', color: 'gray', count: 0 },
+      { id: 'inProgress', title: 'In Progress', color: 'blue', count: 0 },
+      { id: 'done', title: 'Done', color: 'green', count: 0 }
+    ]
     : sections.map(section => ({
-        id: section.id || section._id,
-        title: section.title,
-        color: section.color,
-        count: tasks.filter(t => t.status === (section.id || section._id)).length
-      }));
+      id: section.id || section._id,
+      title: section.title,
+      color: section.color,
+      count: tasks.filter(t => t.status === (section.id || section._id)).length
+    }));
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
     try {
-      // Get the first section's ID as the default status
-      const defaultStatus = sections.length > 0 ? (sections[0].id || sections[0]._id) : 'todo';
-      
-      await createTask({ 
-        title, 
-        description, 
-        status: defaultStatus, 
+      // Use the selected section's status, or default to first section if none selected
+      const defaultStatus = selectedSectionForNewTask || (sections.length > 0 ? (sections[0].id || sections[0]._id) : 'To Do');
+
+      await createTask({
+        title,
+        description,
+        status: defaultStatus,
         projectId: project._id,
         assignee: assignee || undefined,
         priority: priority,
@@ -155,6 +156,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
       setPriority('medium');
       setDueDate('');
       setShowCreateForm(false);
+      setSelectedSectionForNewTask(''); // Reset selected section
     } catch (err) {
       console.error('Failed to create task', err);
     }
@@ -295,10 +297,56 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     return priority.charAt(0).toUpperCase() + priority.slice(1);
   };
 
-  // Get member name by ID
+  // Get member name by ID or populated user object
   const getMemberName = (userId: string) => {
-    const member = members.find(m => m.user === userId);
-    return member ? member.user : userId;
+    const member = members.find(m => {
+      if (typeof m.user === 'string') {
+        return m.user === userId;
+      }
+      return m.user._id === userId;
+    });
+
+    if (!member) return userId;
+
+    // If user is populated, return the name
+    if (typeof member.user === 'object' && member.user.name) {
+      return member.user.name;
+    }
+
+    // Otherwise return the user ID
+    return typeof member.user === 'string' ? member.user : member.user._id;
+  };
+
+  // Get member object by ID
+  const getMemberById = (userId: string) => {
+    const member = members.find(m => {
+      if (typeof m.user === 'string') {
+        return m.user === userId;
+      }
+      return m.user._id === userId;
+    });
+    return member;
+  };
+
+  // Get member picture URL
+  const getMemberPicture = (userId: string) => {
+    const member = getMemberById(userId);
+    if (!member) return null;
+
+    if (typeof member.user === 'object' && member.user.picture) {
+      return member.user.picture;
+    }
+    return null;
+  };
+
+  // Get member initials for avatar
+  const getMemberInitials = (userId: string) => {
+    const memberName = getMemberName(userId);
+    const nameParts = memberName.split(' ');
+    if (nameParts.length >= 2) {
+      return (nameParts[0].charAt(0) + nameParts[1].charAt(0)).toUpperCase();
+    }
+    return memberName.charAt(0).toUpperCase();
   };
 
   // Open AI chat panel for a specific task
@@ -370,11 +418,19 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                 
                 {(task as TaskWithDetails).assignee && (
                   <div className="flex items-center gap-1 mb-2 ml-6">
-                    <div className="w-5 h-5 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-700 dark:text-gray-300">
-                      {(task as TaskWithDetails).assignee?.charAt(0).toUpperCase()}
-                    </div>
+                    {getMemberPicture((task as TaskWithDetails).assignee!) ? (
+                      <img
+                        src={getMemberPicture((task as TaskWithDetails).assignee!)!}
+                        alt={getMemberName((task as TaskWithDetails).assignee!)}
+                        className="w-5 h-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-xs font-medium text-white">
+                        {getMemberInitials((task as TaskWithDetails).assignee!)}
+                      </div>
+                    )}
                     <span className="text-xs text-gray-600 dark:text-gray-400">
-                      {(task as TaskWithDetails).assignee}
+                      {getMemberName((task as TaskWithDetails).assignee!)}
                     </span>
                   </div>
                 )}
@@ -403,15 +459,19 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                     <select
                       value={(task as TaskWithDetails).assignee || ''}
                       onChange={(e) => handleAssignTask(task._id, e.target.value)}
-                      className="text-xs rounded border border-gray-300 dark:border-gray-600 focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white"
+                      className="text-xs rounded border border-gray-300 dark:border-gray-600 focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white min-w-[100px]"
                       disabled={!canAssignTasks}
                     >
-                      <option value="">Assign</option>
-                      {members.map((member) => (
-                        <option key={member.user} value={member.user}>
-                          {member.user}
-                        </option>
-                      ))}
+                      <option value="">Unassigned</option>
+                      {members.map((member) => {
+                        const userId = typeof member.user === 'string' ? member.user : member.user._id;
+                        const userName = typeof member.user === 'string' ? member.user : member.user.name;
+                        return (
+                          <option key={userId} value={userId}>
+                            {userName}
+                          </option>
+                        );
+                      })}
                     </select>
                     <button
                       onClick={() => openAIChat(task as TaskWithDetails)}
@@ -425,7 +485,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                   </div>
                   <div className="flex items-center text-gray-500 dark:text-gray-400">
                     <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.083-.98L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-3.866 3.582-7 8-7s8 3.134 8 7zM9 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                     </svg>
                     <span className="text-xs">0</span>
                   </div>
@@ -433,8 +493,11 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
               </div>
             ))}
             
-            <button 
-              onClick={() => setShowCreateForm(true)}
+            <button
+              onClick={() => {
+                setSelectedSectionForNewTask(column.id);
+                setShowCreateForm(true);
+              }}
               className="w-full text-left text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 px-3 rounded hover:bg-white dark:hover:bg-gray-700 flex items-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -475,11 +538,19 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                 <div className="flex items-center">
                   {(task as TaskWithDetails).assignee && (
                     <>
-                      <div className="flex-shrink-0 h-8 w-8 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {(task as TaskWithDetails).assignee?.charAt(0).toUpperCase()}
-                      </div>
+                      {getMemberPicture((task as TaskWithDetails).assignee!) ? (
+                        <img
+                          src={getMemberPicture((task as TaskWithDetails).assignee!)!}
+                          alt={getMemberName((task as TaskWithDetails).assignee!)}
+                          className="flex-shrink-0 h-8 w-8 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex-shrink-0 h-8 w-8 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-sm font-medium text-white">
+                          {getMemberInitials((task as TaskWithDetails).assignee!)}
+                        </div>
+                      )}
                       <div className="ml-2 text-sm text-gray-900 dark:text-white">
-                        {(task as TaskWithDetails).assignee}
+                        {getMemberName((task as TaskWithDetails).assignee!)}
                       </div>
                     </>
                   )}
@@ -533,11 +604,19 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
               <td className="px-4 py-2 whitespace-nowrap">
                 {(task as TaskWithDetails).assignee ? (
                   <div className="flex items-center">
-                    <div className="flex-shrink-0 h-6 w-6 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-700 dark:text-gray-300">
-                      {(task as TaskWithDetails).assignee?.charAt(0).toUpperCase()}
-                    </div>
+                    {getMemberPicture((task as TaskWithDetails).assignee!) ? (
+                      <img
+                        src={getMemberPicture((task as TaskWithDetails).assignee!)!}
+                        alt={getMemberName((task as TaskWithDetails).assignee!)}
+                        className="flex-shrink-0 h-6 w-6 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex-shrink-0 h-6 w-6 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-xs font-medium text-white">
+                        {getMemberInitials((task as TaskWithDetails).assignee!)}
+                      </div>
+                    )}
                     <div className="ml-1 text-xs text-gray-900 dark:text-white truncate max-w-[80px]">
-                      {(task as TaskWithDetails).assignee}
+                      {getMemberName((task as TaskWithDetails).assignee!)}
                     </div>
                   </div>
                 ) : (
@@ -627,11 +706,11 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
             >
               <span>New</span>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
             </button> */}
-                        {canAssignTasks && (
-              <button 
+            {canAssignTasks && (
+              <button
                 onClick={() => setShowSectionManager(true)}
                 className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded flex items-center gap-1 transition-colors duration-200"
               >
@@ -694,7 +773,17 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
 
         {showCreateForm && (
           <form onSubmit={handleCreateTask} className="mb-8 p-6 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-lg transition-all duration-300">
-            <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-4">Create New Task</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-800 dark:text-white">Create New Task</h3>
+              {selectedSectionForNewTask && (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-700">
+                  <span className={`w-2 h-2 rounded-full ${getColumnColorClass(sections.find(s => s.id === selectedSectionForNewTask)?.color || 'gray')}`}></span>
+                  <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
+                    {selectedSectionForNewTask}
+                  </span>
+                </div>
+              )}
+            </div>
             <div className="mb-4">
               <label htmlFor="title" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Task Title *
@@ -732,11 +821,15 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
                 >
                   <option value="">Unassigned</option>
-                  {members.map((member) => (
-                    <option key={member.user} value={member.user}>
-                      {member.user} ({member.role})
-                    </option>
-                  ))}
+                  {members.map((member) => {
+                    const userId = typeof member.user === 'string' ? member.user : member.user._id;
+                    const userName = typeof member.user === 'string' ? member.user : member.user.name;
+                    return (
+                      <option key={userId} value={userId}>
+                        {userName} ({member.role})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>
@@ -770,7 +863,10 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setShowCreateForm(false)}
+                onClick={() => {
+                  setShowCreateForm(false);
+                  setSelectedSectionForNewTask(''); // Reset selected section on cancel
+                }}
                 className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200"
               >
                 Cancel
@@ -862,7 +958,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                     <div className="text-center px-4">
                       <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-gradient-to-br from-green-400 to-green-600 shadow-lg">
                         <svg className="h-8 w-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
                         </svg>
                       </div>
                       <h3 className="mt-4 text-base font-semibold text-gray-900 dark:text-white">AI Assistant Ready</h3>
@@ -1012,7 +1108,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 transition-opacity" aria-hidden="true">
-              <div className="absolute inset-0 bg-opacity-50 dark:bg-opacity-70" onClick={() => setShowSectionManager(false)}></div>
+              <div className="absolute inset-0 bg-gray-900 dark:bg-black bg-opacity-50 dark:bg-opacity-70" onClick={() => setShowSectionManager(false)}></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
             <div className="inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full border border-gray-200 dark:border-gray-700 backdrop-blur-sm">
