@@ -9,6 +9,7 @@ import type { ITask as ExtendedTask } from '../types';
 import KanbanBoardSectionManager from './KanbanBoardSectionManager';
 import { kanbanBoardSectionApi } from '../services/kanbanBoardSectionService';
 import { generateTaskDescription, clearGeneratedDescription } from '../store/taskSlice';
+import TaskModal from './TaskModal';
 
 interface KanbanBoardProps {
   project: Project;
@@ -26,16 +27,11 @@ interface TaskWithDetails extends Task {
 const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member', organizationId }) => {
   const { user } = useAppSelector((state: any) => state.auth);
   const dispatch = useAppDispatch();
-  const { generatingDescription, generatedDescription } = useAppSelector((state: any) => state.tasks);
-  const { tasks, loading, error, createTask, moveTask } = useTasks(project._id);
+  const { tasks, loading, error, createTask, moveTask, updateTask, deleteTask } = useTasks(project._id);
   const { members } = useOrganizationMembers(organizationId || '');
   const { loading: aiLoading, summarizeProjectTasks, answerTaskQuestion } = useAI();
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [assignee, setAssignee] = useState('');
-  const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
-  const [dueDate, setDueDate] = useState('');
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [selectedTask, setSelectedTask] = useState<TaskWithDetails | null>(null);
   const [draggedTask, setDraggedTask] = useState<TaskWithDetails | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
@@ -53,6 +49,52 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [sectionsLoading, setSectionsLoading] = useState(true);
   const [selectedSectionForNewTask, setSelectedSectionForNewTask] = useState<string>(''); // Track which section to create task in
   const [selectedSectionForStats, setSelectedSectionForStats] = useState<string | null>(null); // Track which section is selected for stats
+  
+  // Modal handlers
+  const handleOpenTaskModal = (task?: TaskWithDetails, sectionId?: string) => {
+    if (task) {
+      setSelectedTask(task);
+    } else {
+      setSelectedTask(null);
+      setSelectedSectionForNewTask(sectionId || '');
+    }
+    setShowTaskModal(true);
+  };
+
+  const handleCloseTaskModal = () => {
+    setShowTaskModal(false);
+    setSelectedTask(null);
+    setSelectedSectionForNewTask('');
+  };
+
+  const handleSaveTask = async (taskData: any) => {
+    try {
+      if (selectedTask) {
+        // Update existing task
+        await updateTask(selectedTask._id, taskData);
+      } else {
+        // Create new task
+        await createTask({
+          ...taskData,
+          projectId: project._id
+        });
+      }
+      handleCloseTaskModal();
+    } catch (err) {
+      console.error('Failed to save task', err);
+      alert('Failed to save task. Please try again.');
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    try {
+      await deleteTask(taskId);
+      handleCloseTaskModal();
+    } catch (err) {
+      console.error('Failed to delete task', err);
+      alert('Failed to delete task. Please try again.');
+    }
+  };
 
   // Refresh sections from database
   const refreshSections = async () => {
@@ -136,35 +178,6 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
       color: section.color,
       count: tasks.filter(t => t.status === (section.id || section._id)).length
     }));
-
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-
-    try {
-      // Use the selected section's status, or default to first section if none selected
-      const defaultStatus = selectedSectionForNewTask || (sections.length > 0 ? (sections[0].id || sections[0]._id) : 'To Do');
-
-      await createTask({
-        title,
-        description,
-        status: defaultStatus,
-        projectId: project._id,
-        assignee: assignee || undefined,
-        priority: priority,
-        dueDate: dueDate || undefined
-      });
-      setTitle('');
-      setDescription('');
-      setAssignee('');
-      setPriority('medium');
-      setDueDate('');
-      setShowCreateForm(false);
-      setSelectedSectionForNewTask(''); // Reset selected section
-    } catch (err) {
-      console.error('Failed to create task', err);
-    }
-  };
 
   const handleDragStart = (e: React.DragEvent, task: TaskWithDetails) => {
     // Only allow drag if user can move this task
@@ -449,23 +462,6 @@ ${fullSummary}`;
     }
   };
 
-  // Generate description with AI based on task title using Redux
-  const handleGenerateDescription = async () => {
-    console.log('title', title);
-    if (!title.trim()) {
-      alert('Please enter a task title first');
-      return;
-    }
-
-    try {
-      const result = await dispatch(generateTaskDescription({ title })).unwrap();
-      setDescription(result);
-    } catch (err) {
-      console.error('Failed to generate description', err);
-      alert('Failed to generate description. Please try again.');
-    }
-  };
-
   // Render board view
   const renderBoardView = () => (
     <div className="flex gap-4 overflow-x-auto pb-4">
@@ -548,8 +544,9 @@ ${fullSummary}`;
                 key={task._id}
                 draggable={canMoveTask(task as TaskWithDetails)}
                 onDragStart={(e) => handleDragStart(e, task as TaskWithDetails)}
-                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 hover:shadow-md transition-all cursor-grab active:cursor-grabbing border border-gray-200 dark:border-gray-600 group ${
-                  !canMoveTask(task as TaskWithDetails) ? 'opacity-75 cursor-not-allowed' : ''
+                onClick={() => handleOpenTaskModal(task as TaskWithDetails)}
+                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 hover:shadow-md transition-all cursor-pointer border border-gray-200 dark:border-gray-600 group ${
+                  !canMoveTask(task as TaskWithDetails) ? 'opacity-75' : ''
                 }`}
               >
                 <div className="flex items-start gap-2 mb-2">
@@ -639,10 +636,7 @@ ${fullSummary}`;
             ))}
             
             <button
-              onClick={() => {
-                setSelectedSectionForNewTask(column.id);
-                setShowCreateForm(true);
-              }}
+              onClick={() => handleOpenTaskModal(undefined, column.id)}
               className="w-full text-left text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 px-3 rounded hover:bg-white dark:hover:bg-gray-700 flex items-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -672,7 +666,11 @@ ${fullSummary}`;
         </thead>
         <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
           {tasks.map((task) => (
-            <tr key={task._id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+            <tr 
+              key={task._id} 
+              className="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+              onClick={() => handleOpenTaskModal(task as TaskWithDetails)}
+            >
               <td className="px-6 py-4 whitespace-nowrap">
                 <div className="text-sm font-medium text-gray-900 dark:text-white">{task.title}</div>
               </td>
@@ -741,7 +739,11 @@ ${fullSummary}`;
         </thead>
         <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
           {tasks.map((task) => (
-            <tr key={task._id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+            <tr 
+              key={task._id} 
+              className="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+              onClick={() => handleOpenTaskModal(task as TaskWithDetails)}
+            >
               <td className="px-4 py-2 whitespace-nowrap">
                 <div className="text-sm font-medium text-gray-900 dark:text-white truncate max-w-xs">{task.title}</div>
                 <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">{task.description}</div>
@@ -954,158 +956,6 @@ ${fullSummary}`;
               </div>
             )}
           </div>
-        )}
-
-        {showCreateForm && (
-          <form onSubmit={handleCreateTask} className="mb-8 p-6 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-lg transition-all duration-300">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-gray-800 dark:text-white">Create New Task</h3>
-              {selectedSectionForNewTask && (() => {
-                const section = sections.find(s => s.id === selectedSectionForNewTask);
-                const sectionColor = section?.color || '#6366f1';
-                return (
-                  <div 
-                    style={{
-                      background: `${sectionColor}20`,
-                      borderColor: `${sectionColor}60`
-                    }}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg border shadow-md"
-                  >
-                    <span 
-                      style={{ backgroundColor: sectionColor }}
-                      className="w-2 h-2 rounded-full"
-                    ></span>
-                    <span 
-                      style={{ color: sectionColor }}
-                      className="text-sm font-medium"
-                    >
-                      {selectedSectionForNewTask}
-                    </span>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="mb-4">
-              <label htmlFor="title" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Task Title *
-              </label>
-              <input
-                type="text"
-                id="title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
-                required
-              />
-            </div>
-            <div className="mb-4">
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor="description" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Description
-                </label>
-                <button
-                  type="button"
-                  onClick={handleGenerateDescription}
-                  disabled={!title.trim() || generatingDescription}
-                  className="flex items-center gap-1 px-3 py-1 text-xs font-medium text-white bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg transform hover:-translate-y-0.5 disabled:transform-none"
-                >
-                  {generatingDescription ? (
-                    <>
-                      <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                      <span>Generating...</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                      </svg>
-                      <span>Generate with AI</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <textarea
-                id="description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Enter description or use AI to generate one based on the task title..."
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
-                rows={3}
-              />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label htmlFor="assignee" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Assignee
-                </label>
-                <select
-                  id="assignee"
-                  value={assignee}
-                  onChange={(e) => setAssignee(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
-                >
-                  <option value="">Unassigned</option>
-                  {members.map((member) => {
-                    const userId = typeof member.user === 'string' ? member.user : member.user._id;
-                    const userName = typeof member.user === 'string' ? member.user : member.user.name;
-                    return (
-                      <option key={userId} value={userId}>
-                        {userName} ({member.role})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="priority" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Priority
-                </label>
-                <select
-                  id="priority"
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </div>
-            </div>
-            <div className="mb-4">
-              <label htmlFor="dueDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Due Date
-              </label>
-              <input
-                type="date"
-                id="dueDate"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
-              />
-            </div>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCreateForm(false);
-                  setSelectedSectionForNewTask(''); // Reset selected section on cancel
-                }}
-                className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition duration-200 font-medium shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
-              >
-                Create Task
-              </button>
-            </div>
-          </form>
         )}
 
         {/* Render the appropriate view based on viewMode */}
@@ -1364,6 +1214,19 @@ ${fullSummary}`;
           </div>
         </div>
       )}
+
+      {/* Task Modal */}
+      <TaskModal
+        isOpen={showTaskModal}
+        onClose={handleCloseTaskModal}
+        onSave={handleSaveTask}
+        onDelete={handleDeleteTask}
+        task={selectedTask}
+        sections={sections}
+        members={members}
+        userRole={userRole}
+        selectedSection={selectedSectionForNewTask}
+      />
     </div>
   );
 };
