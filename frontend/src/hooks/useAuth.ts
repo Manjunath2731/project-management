@@ -27,7 +27,7 @@ export const useAuth = () => {
   };
 
   const login = () => {
-    window.location.href = 'http://localhost:5000/api/auth/google';
+    window.location.href = 'https://apiteamhive.fun/api/auth/google';
   };
 
   const logout = () => {

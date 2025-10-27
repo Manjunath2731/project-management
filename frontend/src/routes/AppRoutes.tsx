@@ -50,7 +50,7 @@ const AppRoutes: React.FC = () => {
   // }
 
   const handleSignIn = () => {
-    window.location.href = 'http://localhost:5000/api/auth/google';
+    window.location.href = 'https://apiteamhive.fun/api/auth/google';
   };
 
   return (

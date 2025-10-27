@@ -27,7 +27,7 @@ export const generateTaskDescription = createAsyncThunk(
   async ({ title }: { title: string; }, { rejectWithValue }) => {
     try {
       
-      const response = await fetch('http://localhost:5000/api/ai/generate-description', {
+      const response = await fetch('https://apiteamhive.fun/api/ai/generate-description', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
