@@ -43,7 +43,7 @@ export interface ITask {
   _id: string;
   title: string;
   description: string;
-  status: 'todo' | 'inProgress' | 'done';
+  status: string;
   projectId: string;
   organization: string;
   assignee?: string;

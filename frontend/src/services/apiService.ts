@@ -341,7 +341,7 @@ export const taskApi = {
   },
 
   // Create a new task
-  createTask: async (task: { title: string; description: string; status: 'todo' | 'inProgress' | 'done'; projectId: string; assigneeId?: string; priority?: 'low' | 'medium' | 'high'; dueDate?: string }) => {
+  createTask: async (task: { title: string; description: string; status: string; projectId: string; assigneeId?: string; assignee?: string; priority?: 'low' | 'medium' | 'high'; dueDate?: string }) => {
     const response = await fetch(`${API_BASE_URL}/tasks`, {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -354,7 +354,7 @@ export const taskApi = {
   },
 
   // Update a task
-  updateTask: async (id: string, task: Partial<{ title: string; description: string; status: 'todo' | 'inProgress' | 'done'; assigneeId?: string; assignee?: string; priority?: 'low' | 'medium' | 'high'; dueDate?: string }>) => {
+  updateTask: async (id: string, task: Partial<{ title: string; description: string; status: string; assigneeId?: string; assignee?: string; priority?: 'low' | 'medium' | 'high'; dueDate?: string }>) => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
       method: 'PUT',
       headers: getAuthHeaders(),
@@ -378,7 +378,7 @@ export const taskApi = {
   },
 
   // Move a task to a different column
-  moveTask: async (id: string, status: 'todo' | 'inProgress' | 'done') => {
+  moveTask: async (id: string, status: string) => {
     const response = await fetch(`${API_BASE_URL}/tasks/${id}/move`, {
       method: 'PATCH',
       headers: getAuthHeaders(),

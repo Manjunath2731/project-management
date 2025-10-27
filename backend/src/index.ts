@@ -18,6 +18,7 @@ import userRoutes from './routes/userRoutes';
 import organizationRoutes from './routes/organizationRoutes';
 import tenantRoutes from './routes/tenantRoutes';
 import invitationRoutes from './routes/invitationRoutes';
+import kanbanBoardSectionRoutes from './routes/kanbanBoardSectionRoutes';
 
 // Import middleware
 import { authenticateToken } from './middleware/authMiddleware';
@@ -55,6 +56,7 @@ app.use('/api/users', authenticateToken, userRoutes);
 app.use('/api/organizations', authenticateToken, organizationRoutes);
 app.use('/api/tenants', authenticateToken, tenantRoutes);
 app.use('/api', authenticateToken, invitationRoutes);
+app.use('/api/kanban-board-sections', authenticateToken, kanbanBoardSectionRoutes);
 
 // Connect to MongoDB
 const connectDB = async () => {

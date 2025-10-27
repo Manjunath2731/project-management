@@ -30,7 +30,8 @@ export const useTasks = (projectId: string | null) => {
   const createTask = async (task: Omit<Task, '_id' | 'createdAt' | 'updatedAt'>) => {
     try {
       const newTask = await taskApi.createTask(task);
-      setTasks(prev => [newTask, ...prev]);
+      // Refresh tasks from server to ensure consistency
+      await fetchTasks();
       return newTask;
     } catch (err) {
       setError('Failed to create task');
@@ -62,7 +63,7 @@ export const useTasks = (projectId: string | null) => {
     }
   };
 
-  const moveTask = async (id: string, status: 'todo' | 'inProgress' | 'done') => {
+  const moveTask = async (id: string, status: string) => {
     try {
       const updatedTask = await taskApi.moveTask(id, status);
       setTasks(prev => prev.map(t => t._id === id ? updatedTask : t));

@@ -170,15 +170,25 @@ export class TenantDatabaseManager {
       createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
     }, { timestamps: true });
 
+    const tenantKanbanBoardSectionSchema = new mongoose.Schema({
+      title: { type: String, required: true },
+      color: { type: String, required: true },
+      order: { type: Number, required: true, default: 0 },
+      organization: { type: mongoose.Schema.Types.ObjectId, required: true },
+      tenant: { type: mongoose.Schema.Types.ObjectId }
+    }, { timestamps: true });
+
     // Create models for this tenant
     const TenantOrganization = connection.model('Organization', tenantOrganizationSchema);
     const TenantProject = connection.model('Project', tenantProjectSchema);
     const TenantTask = connection.model('Task', tenantTaskSchema);
+    const TenantKanbanBoardSection = connection.model('KanbanBoardSection', tenantKanbanBoardSectionSchema);
 
     return {
       Organization: TenantOrganization,
       Project: TenantProject,
-      Task: TenantTask
+      Task: TenantTask,
+      KanbanBoardSection: TenantKanbanBoardSection
     };
   }
 
@@ -194,6 +204,7 @@ export class TenantDatabaseManager {
       await connection.createCollection('organizations');
       await connection.createCollection('projects');
       await connection.createCollection('tasks');
+      await connection.createCollection('kanbanboardsections');
 
       // Close the provisioning connection
       await connection.close();

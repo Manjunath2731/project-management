@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Project, Task } from '../services/api';
 import { useTasks } from '../hooks/useTasks';
 import { useAI } from '../hooks/useAI';
@@ -6,6 +6,8 @@ import { useAppSelector } from '../hooks/useAppSelector';
 import { taskApi } from '../services/apiService';
 import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
 import type { ITask as ExtendedTask } from '../types';
+import KanbanBoardSectionManager from './KanbanBoardSectionManager';
+import { kanbanBoardSectionApi } from '../services/kanbanBoardSectionService';
 
 interface KanbanBoardProps {
   project: Project;
@@ -44,9 +46,59 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [aiInput, setAiInput] = useState('');
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [currentTask, setCurrentTask] = useState<TaskWithDetails | null>(null);
+  const [sections, setSections] = useState<any[]>([]);
+  const [sectionsLoading, setSectionsLoading] = useState(true);
+
+  // Refresh sections from database
+  const refreshSections = async () => {
+    if (organizationId) {
+      try {
+        setSectionsLoading(true);
+        const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
+        setSections(fetchedSections);
+      } catch (sectionError: any) {
+        console.error('Failed to fetch sections:', sectionError);
+        // Fallback to default sections if fetch fails
+        setSections([
+          { _id: 'todo', id: 'todo', title: 'To Do', color: 'gray', order: 0 },
+          { _id: 'inProgress', id: 'inProgress', title: 'In Progress', color: 'blue', order: 1 },
+          { _id: 'done', id: 'done', title: 'Done', color: 'green', order: 2 }
+        ]);
+      } finally {
+        setSectionsLoading(false);
+      }
+    }
+  };
+
+  const [showSectionManager, setShowSectionManager] = useState(false);
 
   // Check if user can assign tasks (system admin or project manager)
   const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
+
+  // Fetch sections from database
+  useEffect(() => {
+    const fetchSections = async () => {
+      if (organizationId) {
+        try {
+          setSectionsLoading(true);
+          const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
+          setSections(fetchedSections);
+        } catch (sectionError: any) {
+          console.error('Failed to fetch sections:', sectionError);
+          // Fallback to default sections if fetch fails
+          setSections([
+            { _id: 'todo', id: 'todo', title: 'To Do', color: 'gray', order: 0 },
+            { _id: 'inProgress', id: 'inProgress', title: 'In Progress', color: 'blue', order: 1 },
+            { _id: 'done', id: 'done', title: 'Done', color: 'green', order: 2 }
+          ]);
+        } finally {
+          setSectionsLoading(false);
+        }
+      }
+    };
+
+    fetchSections();
+  }, [organizationId]);
 
   // Check if user can move tasks (assigned member or those with assignment permissions)
   const canMoveTask = (task: TaskWithDetails) => {
@@ -57,21 +109,31 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     return task.assignee === user?._id;
   };
 
-  const columns = [
-    { id: 'todo', title: 'To Do', color: 'gray', count: tasks.filter(t => t.status === 'todo').length },
-    { id: 'inProgress', title: 'In Progress', color: 'blue', count: tasks.filter(t => t.status === 'inProgress').length },
-    { id: 'done', title: 'Done', color: 'green', count: tasks.filter(t => t.status === 'done').length }
-  ];
+  const columns = sectionsLoading 
+    ? [
+        { id: 'todo', title: 'To Do', color: 'gray', count: 0 },
+        { id: 'inProgress', title: 'In Progress', color: 'blue', count: 0 },
+        { id: 'done', title: 'Done', color: 'green', count: 0 }
+      ]
+    : sections.map(section => ({
+        id: section.id || section._id,
+        title: section.title,
+        color: section.color,
+        count: tasks.filter(t => t.status === (section.id || section._id)).length
+      }));
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
     try {
+      // Get the first section's ID as the default status
+      const defaultStatus = sections.length > 0 ? (sections[0].id || sections[0]._id) : 'todo';
+      
       await createTask({ 
         title, 
         description, 
-        status: 'todo', 
+        status: defaultStatus, 
         projectId: project._id,
         assignee: assignee || undefined,
         priority: priority,
@@ -103,7 +165,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     e.preventDefault();
   };
 
-  const handleDrop = async (e: React.DragEvent, status: 'todo' | 'inProgress' | 'done') => {
+  const handleDrop = async (e: React.DragEvent, status: string) => {
     e.preventDefault();
     if (!draggedTask) return;
 
@@ -236,7 +298,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
         <div
           key={column.id}
           onDragOver={handleDragOver}
-          onDrop={(e) => handleDrop(e, column.id as 'todo' | 'inProgress' | 'done')}
+          onDrop={(e) => handleDrop(e, column.id)}
           className="flex-shrink-0 w-80"
         >
           <div className="mb-3 flex items-center justify-between">
@@ -327,7 +389,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                   </div>
                   <div className="flex items-center text-gray-500 dark:text-gray-400">
                     <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.083-.98L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-3.866 3.582-7 8-7s8 3.134 8 7zM9 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" />
                     </svg>
                     <span className="text-xs">0</span>
                   </div>
@@ -523,15 +585,27 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
               <span>Table</span>
             </button>
             <div className="border-l border-gray-300 dark:border-gray-600 h-6 mx-2"></div>
-            <button 
+            {/* <button 
               onClick={() => setShowCreateForm(!showCreateForm)}
               className="px-4 py-1.5 text-sm text-white bg-blue-600 hover:bg-blue-700 rounded flex items-center gap-1"
             >
               <span>New</span>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
               </svg>
-            </button>
+            </button> */}
+                        {canAssignTasks && (
+              <button 
+                onClick={() => setShowSectionManager(true)}
+                className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded flex items-center gap-1 transition-colors duration-200"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>Manage Sections</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -752,7 +826,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                     <div className="text-center px-4">
                       <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-gradient-to-br from-green-400 to-green-600 shadow-lg">
                         <svg className="h-8 w-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
                         </svg>
                       </div>
                       <h3 className="mt-4 text-base font-semibold text-gray-900 dark:text-white">AI Assistant Ready</h3>
@@ -891,6 +965,41 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                 >
                   Close Summary
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Section Manager Modal */}
+      {showSectionManager && (
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div className="fixed inset-0 transition-opacity" aria-hidden="true">
+              <div className="absolute inset-0 bg-opacity-50 dark:bg-opacity-70" onClick={() => setShowSectionManager(false)}></div>
+            </div>
+            <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div className="inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full border border-gray-200 dark:border-gray-700 backdrop-blur-sm">
+              <div className="bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                    Manage Kanban Board Sections
+                  </h3>
+                  <button
+                    onClick={() => setShowSectionManager(false)}
+                    className="text-white hover:text-gray-200 transition-colors duration-200"
+                  >
+                    <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div className="bg-white dark:bg-gray-800 px-6 py-6 max-h-[80vh] overflow-y-auto">
+                <KanbanBoardSectionManager organizationId={organizationId || ''} onSectionsUpdate={setSections} />
               </div>
             </div>
           </div>
