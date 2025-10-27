@@ -154,7 +154,7 @@ export class TenantDatabaseManager {
     const tenantTaskSchema = new mongoose.Schema({
       title: { type: String, required: true },
       description: { type: String, required: true },
-      status: { type: String, enum: ['todo', 'inProgress', 'done'], default: 'todo' },
+      status: { type: String, required: true, default: 'To Do' }, // Dynamic status matching KanbanBoardSection title
       projectId: { type: mongoose.Schema.Types.ObjectId, required: true },
       organization: { type: mongoose.Schema.Types.ObjectId, required: true },
       // Assignee for this task

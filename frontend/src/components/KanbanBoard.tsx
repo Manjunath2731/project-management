@@ -55,14 +55,19 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
       try {
         setSectionsLoading(true);
         const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
-        setSections(fetchedSections);
+        // Normalize sections: ensure each has both id and _id properties
+        const normalizedSections = fetchedSections.map(section => ({
+          ...section,
+          id: section.title // Use section title as id for task status matching
+        }));
+        setSections(normalizedSections);
       } catch (sectionError: any) {
         console.error('Failed to fetch sections:', sectionError);
         // Fallback to default sections if fetch fails
         setSections([
-          { _id: 'todo', id: 'todo', title: 'To Do', color: 'gray', order: 0 },
-          { _id: 'inProgress', id: 'inProgress', title: 'In Progress', color: 'blue', order: 1 },
-          { _id: 'done', id: 'done', title: 'Done', color: 'green', order: 2 }
+          { _id: 'todo', id: 'To Do', title: 'To Do', color: 'gray', order: 0 },
+          { _id: 'inProgress', id: 'In Progress', title: 'In Progress', color: 'blue', order: 1 },
+          { _id: 'done', id: 'Done', title: 'Done', color: 'green', order: 2 }
         ]);
       } finally {
         setSectionsLoading(false);
@@ -82,14 +87,19 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
         try {
           setSectionsLoading(true);
           const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
-          setSections(fetchedSections);
+          // Normalize sections: ensure each has both id and _id properties
+          const normalizedSections = fetchedSections.map(section => ({
+            ...section,
+            id: section.title // Use section title as id for task status matching
+          }));
+          setSections(normalizedSections);
         } catch (sectionError: any) {
           console.error('Failed to fetch sections:', sectionError);
           // Fallback to default sections if fetch fails
           setSections([
-            { _id: 'todo', id: 'todo', title: 'To Do', color: 'gray', order: 0 },
-            { _id: 'inProgress', id: 'inProgress', title: 'In Progress', color: 'blue', order: 1 },
-            { _id: 'done', id: 'done', title: 'Done', color: 'green', order: 2 }
+            { _id: 'todo', id: 'To Do', title: 'To Do', color: 'gray', order: 0 },
+            { _id: 'inProgress', id: 'In Progress', title: 'In Progress', color: 'blue', order: 1 },
+            { _id: 'done', id: 'Done', title: 'Done', color: 'green', order: 2 }
           ]);
         } finally {
           setSectionsLoading(false);
@@ -239,13 +249,43 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     }
   };
 
-  // Get color classes for status
+  // Get color classes for status (using section colors dynamically)
   const getStatusColor = (status: string) => {
+    const section = sections.find(s => s.id === status || s.title === status);
+    if (section) {
+      switch (section.color) {
+        case 'gray': return 'bg-gray-100 text-gray-700';
+        case 'blue': return 'bg-blue-100 text-blue-700';
+        case 'green': return 'bg-green-100 text-green-700';
+        case 'yellow': return 'bg-yellow-100 text-yellow-700';
+        case 'red': return 'bg-red-100 text-red-700';
+        case 'purple': return 'bg-purple-100 text-purple-700';
+        case 'indigo': return 'bg-indigo-100 text-indigo-700';
+        case 'pink': return 'bg-pink-100 text-pink-700';
+        default: return 'bg-gray-100 text-gray-700';
+      }
+    }
+    // Fallback for legacy statuses
     switch (status) {
       case 'todo': return 'bg-gray-100 text-gray-700';
       case 'inProgress': return 'bg-blue-100 text-blue-700';
       case 'done': return 'bg-green-100 text-green-700';
       default: return 'bg-gray-100 text-gray-700';
+    }
+  };
+
+  // Get color class for column indicator dot
+  const getColumnColorClass = (color: string) => {
+    switch (color) {
+      case 'gray': return 'bg-gray-500';
+      case 'blue': return 'bg-blue-500';
+      case 'green': return 'bg-green-500';
+      case 'yellow': return 'bg-yellow-500';
+      case 'red': return 'bg-red-500';
+      case 'purple': return 'bg-purple-500';
+      case 'indigo': return 'bg-indigo-500';
+      case 'pink': return 'bg-pink-500';
+      default: return 'bg-gray-500';
     }
   };
 
@@ -303,11 +343,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
         >
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${
-                column.color === 'gray' ? 'bg-gray-500' : 
-                column.color === 'blue' ? 'bg-blue-500' : 
-                'bg-green-500'
-              }`}></span>
+              <span className={`w-2 h-2 rounded-full ${getColumnColorClass(column.color)}`}></span>
               <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">{column.title}</h2>
               <span className="text-sm text-gray-500 dark:text-gray-400">{column.count}</span>
             </div>
@@ -348,7 +384,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                     {formatPriority((task as TaskWithDetails).priority)}
                   </span>
                   <span className={`text-xs px-2 py-0.5 rounded ${getStatusColor(task.status)}`}>
-                    {task.status === 'todo' ? 'To Do' : task.status === 'inProgress' ? 'In Progress' : 'Done'}
+                    {task.status}
                   </span>
                 </div>
                 
@@ -459,7 +495,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
               </td>
               <td className="px-6 py-4 whitespace-nowrap">
                 <span className={`text-xs px-2 py-1 rounded ${getStatusColor(task.status)}`}>
-                  {task.status === 'todo' ? 'To Do' : task.status === 'inProgress' ? 'In Progress' : 'Done'}
+                  {task.status}
                 </span>
               </td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
@@ -515,7 +551,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
               </td>
               <td className="px-4 py-2 whitespace-nowrap">
                 <span className={`text-xs px-1.5 py-0.5 rounded ${getStatusColor(task.status)}`}>
-                  {task.status === 'todo' ? 'To Do' : task.status === 'inProgress' ? 'In Progress' : 'Done'}
+                  {task.status}
                 </span>
               </td>
               <td className="px-4 py-2 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">

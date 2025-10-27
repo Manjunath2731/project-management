@@ -11,19 +11,39 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
     const userId = (req as any).user.userId;
     const { title, description, status, projectId, assigneeId, priority, dueDate } = req.body;
     
+    console.log('\n========== CREATE TASK REQUEST ==========');
+    console.log('User ID:', userId);
+    console.log('Request Body:', JSON.stringify({ title, description, status, projectId, assigneeId, priority, dueDate }, null, 2));
+    
     // We need to find which tenant this project belongs to
     // First, get all organizations the user belongs to
     const userOrganizations = await Organization.find({
       'members.user': userId
     }).populate('tenant');
     
+    console.log(`Found ${userOrganizations.length} organizations for user`);
+    userOrganizations.forEach((org, index) => {
+      console.log(`  Organization ${index + 1}:`, {
+        id: org._id,
+        name: org.name,
+        hasTenant: !!org.tenant
+      });
+    });
+    
     // Search in tenant databases for the project
     for (const org of userOrganizations) {
       if (org.tenant) {
+        console.log(`\n--- Searching in tenant: ${org.tenant} for organization: ${org.name} ---`);
         try {
           const tenantModels = await TenantDatabaseManager.getTenantModels(org.tenant.toString());
+          console.log('Successfully got tenant models');
+          
           const tenantProject = await tenantModels.Project.findById(projectId);
+          console.log('Project search result:', tenantProject ? `Found: ${tenantProject.name} (${tenantProject._id})` : 'Not found in this tenant');
+          
           if (tenantProject) {
+            console.log('\n*** PROJECT FOUND - Proceeding with permission checks ***');
+            
             // Check if user is member of this organization
             const organization = await Organization.findOne({
               _id: org._id,
@@ -31,8 +51,11 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
             });
             
             if (!organization) {
+              console.log('⚠️ User is not a member of this organization - skipping');
               continue; // User is not member of this organization
             }
+            
+            console.log('✓ User confirmed as organization member');
             
             // Check if user has permission to create tasks (systemAdmin, projectManager, or assigned PM)
             const member = organization.members.find(
@@ -40,21 +63,33 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
             );
             
             if (!member) {
+              console.log('❌ Member record not found in organization');
               res.status(403).json({ 
                 message: 'Access denied. You are not a member of this organization.' 
               });
               return;
             }
             
+            console.log('Member details:', {
+              userId: member.user,
+              role: member.role,
+              joinedAt: member.joinedAt
+            });
+            
             const allowedRoles = ['systemAdmin', 'projectManager'];
             let canCreate = allowedRoles.includes(member.role);
+            console.log(`Permission check - Role-based: ${canCreate} (Role: ${member.role})`);
             
             // Project managers can create tasks for their projects
             if (member.role === 'projectManager' && tenantProject.projectManager?.toString() === userId) {
               canCreate = true;
+              console.log('✓ Additional permission granted: User is the project manager');
             }
             
+            console.log(`Final permission decision: ${canCreate ? 'ALLOWED' : 'DENIED'}`);
+            
             if (!canCreate) {
+              console.log('❌ Access denied - insufficient permissions');
               res.status(403).json({ 
                 message: 'Access denied. Only System Admins and assigned Project Managers can create tasks.' 
               });
@@ -63,19 +98,25 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
             
             // If assignee is specified, verify they are a member of the organization
             if (assigneeId) {
+              console.log(`\nValidating assignee: ${assigneeId}`);
               const isMember = organization.members.some(
                 (m: any) => m.user.toString() === assigneeId
               );
               
+              console.log(`Assignee membership check: ${isMember ? 'VALID' : 'INVALID'}`);
+              
               if (!isMember) {
+                console.log('❌ Assignee is not a member of the organization');
                 res.status(400).json({ 
                   message: 'Assigned user is not a member of this organization.' 
                 });
                 return;
               }
+              console.log('✓ Assignee validated');
             }
             
-            const tenantTask = new tenantModels.Task({
+            console.log('\n--- Creating task document ---');
+            const taskData = {
               title,
               description,
               status,
@@ -85,22 +126,45 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
               createdBy: userId,
               priority: priority || 'medium',
               dueDate: dueDate || undefined
-            });
+            };
+            console.log('Task data:', JSON.stringify(taskData, null, 2));
             
+            const tenantTask = new tenantModels.Task(taskData);
+            
+            console.log('Saving task to tenant database...');
             const savedTask = await tenantTask.save();
+            console.log('✓ Task saved successfully!');
+            console.log('Saved task details:', {
+              id: savedTask._id,
+              title: savedTask.title,
+              status: savedTask.status,
+              projectId: savedTask.projectId,
+              createdAt: savedTask.createdAt
+            });
+            console.log('========== CREATE TASK SUCCESS ==========\n');
+            
             res.status(201).json(savedTask);
             return;
           }
         } catch (tenantError) {
+          console.error(`❌ Error in tenant ${org.tenant}:`, tenantError);
           // Continue searching in other tenants
           continue;
         }
+      } else {
+        console.log(`⚠️ Organization ${org.name} has no tenant - skipping`);
       }
     }
     
+    console.log('\n❌ Project not found in any tenant database');
+    console.log('========== CREATE TASK FAILED ==========\n');
     res.status(404).json({ message: 'Project not found' });
     return;
   } catch (error) {
+    console.error('\n========== CREATE TASK ERROR ==========');
+    console.error('Error details:', error);
+    console.error('Stack trace:', (error as Error).stack);
+    console.error('========================================\n');
     res.status(500).json({ message: 'Error creating task', error });
   }
 };
