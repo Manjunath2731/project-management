@@ -214,7 +214,7 @@ src/
 
 1. **Clone the repository**
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/Manjunath2731/project-management
    cd project-management
    ```
 
@@ -662,31 +662,12 @@ A full-stack developer passionate about building scalable, user-centric applicat
 - **DevOps**: PM2, Environment configuration, Production deployment
 - **Best Practices**: TypeScript for type safety, modular code structure, secure authentication
 
----
-
-## 📝 License
-
-This project is developed as a portfolio project. All rights reserved.
-
----
-
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - Google Gemini AI for intelligent features
 - React and the open-source community
 - MongoDB for flexible data modeling
 - Tailwind CSS for rapid UI development
-
----
-
-## 📞 Contact
-
-For any inquiries or opportunities, please reach out:
-
-- **Email**: [Your Email]
-- **LinkedIn**: [Your LinkedIn]
-- **Portfolio**: [Your Portfolio URL]
-- **GitHub**: [Your GitHub]
 
 ---
 
