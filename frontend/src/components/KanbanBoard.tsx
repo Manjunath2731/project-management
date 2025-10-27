@@ -39,6 +39,11 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [answer, setAnswer] = useState<string | null>(null);
   // Add state for view mode
   const [viewMode, setViewMode] = useState<'board' | 'list' | 'table'>('board');
+  // Add state for AI chat panel
+  const [showAIChat, setShowAIChat] = useState(false);
+  const [aiInput, setAiInput] = useState('');
+  const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [currentTask, setCurrentTask] = useState<TaskWithDetails | null>(null);
 
   // Check if user can assign tasks (system admin or project manager)
   const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
@@ -194,6 +199,36 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     return member ? member.user : userId;
   };
 
+  // Open AI chat panel for a specific task
+  const openAIChat = (task: TaskWithDetails) => {
+    setCurrentTask(task);
+    setAiInput('');
+    setAiResponse(null);
+    setShowAIChat(true);
+  };
+
+  // Close AI chat panel
+  const closeAIChat = () => {
+    setShowAIChat(false);
+    setCurrentTask(null);
+    setAiInput('');
+    setAiResponse(null);
+  };
+
+  // Submit AI question
+  const submitAIQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentTask || !aiInput.trim()) return;
+
+    try {
+      const answerText = await answerTaskQuestion(currentTask._id, aiInput);
+      setAiResponse(answerText);
+    } catch (err) {
+      console.error('Failed to answer question', err);
+      setAiResponse('Sorry, I encountered an error while processing your request.');
+    }
+  };
+
   // Render board view
   const renderBoardView = () => (
     <div className="flex gap-4 overflow-x-auto pb-4">
@@ -281,7 +316,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
                       ))}
                     </select>
                     <button
-                      onClick={() => handleAskQuestion(task as TaskWithDetails)}
+                      onClick={() => openAIChat(task as TaskWithDetails)}
                       className="text-xs bg-green-100 dark:bg-green-900 hover:bg-green-200 dark:hover:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded transition duration-200 flex items-center"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" viewBox="0 0 20 20" fill="currentColor">
@@ -502,28 +537,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
       </div>
 
       {/* Board */}
-      <div className="p-6">
-        {showSummary && summary && (
-          <div className="mb-6 p-5 bg-blue-100 dark:bg-blue-900 rounded-xl border border-blue-300 dark:border-blue-700 shadow-md transition-all duration-300">
-            <div className="flex justify-between items-start">
-              <h3 className="text-lg font-semibold text-blue-800 dark:text-blue-200 flex items-center">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                </svg>
-                Project Summary
-              </h3>
-              <button
-                onClick={() => setShowSummary(false)}
-                className="text-blue-600 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-100 font-bold text-xl"
-              >
-                ×
-              </button>
-            </div>
-            <div className="mt-3 p-4 bg-white dark:bg-gray-700 rounded-lg shadow-inner">
-              <p className="text-blue-800 dark:text-blue-200">{summary}</p>
-            </div>
-          </div>
-        )}
+      <div className="p-6 relative">
 
         {selectedTaskForQuestion && (
           <div className="mb-6 p-5 bg-green-100 dark:bg-green-900 rounded-xl border border-green-300 dark:border-green-700 shadow-md transition-all duration-300">
@@ -666,6 +680,222 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
         {viewMode === 'list' && renderListView()}
         {viewMode === 'table' && renderTableView()}
       </div>
+      
+      {/* AI Chat Panel - slides in from right within content area */}
+      {showAIChat && (
+        <div className={`fixed top-[150px] bottom-0 right-0 z-40 w-96 transform transition-transform duration-300 ease-in-out ${
+          showAIChat ? 'translate-x-0' : 'translate-x-full'
+        }`}>
+          <div className="relative h-full">
+            <div className="h-full flex flex-col bg-white dark:bg-gray-800 shadow-xl border-l border-gray-200 dark:border-gray-700">
+              {/* Header */}
+              <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+                <h2 className="text-lg font-medium text-gray-900 dark:text-white">
+                  AI Assistant
+                </h2>
+                <button
+                  onClick={closeAIChat}
+                  className="text-gray-400 hover:text-gray-500 dark:text-gray-300 dark:hover:text-gray-200"
+                >
+                  <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Task info */}
+              {currentTask && (
+                <div className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
+                  <p className="text-sm font-medium text-gray-900 dark:text-white">
+                    Task: {currentTask.title}
+                  </p>
+                  {currentTask.description && (
+                    <p className="text-xs text-gray-500 dark:text-gray-300 mt-1 line-clamp-2">
+                      {currentTask.description}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Chat messages */}
+              <div className="flex-1 overflow-y-auto p-4 bg-gray-50 dark:bg-gray-900">
+                {aiResponse ? (
+                  <div className="space-y-4">
+                    {/* User message */}
+                    <div className="flex justify-end">
+                      <div className="bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 max-w-[85%] shadow-md">
+                        <p className="text-sm leading-relaxed break-words">{aiInput}</p>
+                      </div>
+                    </div>
+
+                    {/* AI response */}
+                    <div className="flex justify-start">
+                      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%] shadow-md">
+                        <div className="flex items-start gap-2 mb-2">
+                          <div className="flex-shrink-0 w-6 h-6 rounded-full bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center">
+                            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                            </svg>
+                          </div>
+                          <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">AI Assistant</span>
+                        </div>
+                        <div className="prose prose-sm dark:prose-invert max-w-none">
+                          <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words m-0">
+                            {aiResponse}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-full flex items-center justify-center">
+                    <div className="text-center px-4">
+                      <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-gradient-to-br from-green-400 to-green-600 shadow-lg">
+                        <svg className="h-8 w-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                        </svg>
+                      </div>
+                      <h3 className="mt-4 text-base font-semibold text-gray-900 dark:text-white">AI Assistant Ready</h3>
+                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 max-w-xs mx-auto">
+                        Ask me anything about this task. I can help you understand, summarize, or plan your work.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Input area */}
+              <div className="border-t border-gray-200 dark:border-gray-700 p-4">
+                <form onSubmit={submitAIQuestion} className="flex">
+                  <input
+                    type="text"
+                    value={aiInput}
+                    onChange={(e) => setAiInput(e.target.value)}
+                    placeholder="Ask about this task..."
+                    className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700"
+                    disabled={aiLoading}
+                  />
+                  <button
+                    type="submit"
+                    disabled={aiLoading || !aiInput.trim()}
+                    className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white px-4 py-2 rounded-r-lg transition duration-200 font-medium"
+                  >
+                    {aiLoading ? (
+                      <svg className="animate-spin h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                      </svg>
+                    )}
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Summary AI Panel - slides in from right within content area */}
+      {showSummary && summary && (
+        <div className={`fixed top-[150px] bottom-0 right-0 z-40 w-[450px] transform transition-transform duration-300 ease-in-out ${
+          showSummary ? 'translate-x-0' : 'translate-x-full'
+        }`}>
+          <div className="relative h-full">
+            <div className="h-full flex flex-col bg-white dark:bg-gray-800 shadow-xl border-l border-gray-200 dark:border-gray-700">
+              {/* Header */}
+              <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-blue-600 to-indigo-600">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
+                    <svg className="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                    </svg>
+                  </div>
+                  <h2 className="text-lg font-semibold text-white">
+                    Project Statistics & AI Summary
+                  </h2>
+                </div>
+                <button
+                  onClick={() => setShowSummary(false)}
+                  className="text-white/80 hover:text-white transition-colors"
+                >
+                  <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Stats Cards */}
+              <div className="p-4 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 border-b border-gray-200 dark:border-gray-700">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="bg-white dark:bg-gray-700 rounded-lg p-3 shadow-sm border border-gray-100 dark:border-gray-600">
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-2 h-2 rounded-full bg-gray-500"></div>
+                      <p className="text-xs font-medium text-gray-600 dark:text-gray-400">To Do</p>
+                    </div>
+                    <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                      {tasks.filter(t => t.status === 'todo').length}
+                    </p>
+                  </div>
+                  <div className="bg-white dark:bg-gray-700 rounded-lg p-3 shadow-sm border border-gray-100 dark:border-gray-600">
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                      <p className="text-xs font-medium text-gray-600 dark:text-gray-400">In Progress</p>
+                    </div>
+                    <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+                      {tasks.filter(t => t.status === 'inProgress').length}
+                    </p>
+                  </div>
+                  <div className="bg-white dark:bg-gray-700 rounded-lg p-3 shadow-sm border border-gray-100 dark:border-gray-600">
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-2 h-2 rounded-full bg-green-500"></div>
+                      <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Done</p>
+                    </div>
+                    <p className="text-2xl font-bold text-green-600 dark:text-green-400">
+                      {tasks.filter(t => t.status === 'done').length}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 bg-white dark:bg-gray-700 rounded-lg p-3 shadow-sm border border-gray-100 dark:border-gray-600">
+                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Total Tasks</p>
+                  <p className="text-3xl font-bold text-indigo-600 dark:text-indigo-400">{tasks.length}</p>
+                </div>
+              </div>
+
+              {/* AI Summary Content */}
+              <div className="flex-1 overflow-y-auto p-4 bg-gray-50 dark:bg-gray-900">
+                <div className="mb-3 flex items-center gap-2">
+                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center">
+                    <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    </svg>
+                  </div>
+                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">AI Analysis</span>
+                </div>
+                <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-md border border-gray-200 dark:border-gray-700">
+                  <div className="prose prose-sm dark:prose-invert max-w-none">
+                    <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words m-0">
+                      {summary}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="border-t border-gray-200 dark:border-gray-700 p-4 bg-white dark:bg-gray-800">
+                <button
+                  onClick={() => setShowSummary(false)}
+                  className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2.5 rounded-lg transition duration-200 font-medium shadow-md hover:shadow-lg"
+                >
+                  Close Summary
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
