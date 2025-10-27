@@ -101,7 +101,7 @@ This project is a comprehensive **Project & Task Management System** designed fo
 - **Database**: MongoDB with Mongoose ODM
 - **Authentication**: Passport.js (Google OAuth 2.0) + JWT
 - **AI Integration**: Google Generative AI (Gemini)
-- **Process Manager**: PM2 (production)
+- **Containerization**: Docker & Docker Compose
 
 ### Development Tools
 - **TypeScript**: End-to-end type safety
@@ -244,23 +244,11 @@ src/
    
    # Frontend URL (for CORS and redirects)
    FRONTEND_URL=http://localhost:5173
-   
-   # Google Gemini AI
-   GEMINI_API_KEY=your-gemini-api-key
-   ```
 
 4. **Frontend Setup**
    ```bash
    cd ../frontend
    npm install
-   ```
-
-5. **Create Frontend Environment File**
-   
-   Create `frontend/.env`:
-   ```env
-   VITE_API_URL=http://localhost:5000
-   VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
    ```
 
 ### Running Locally
@@ -425,44 +413,172 @@ DELETE /api/invitations/:id                  # Decline invitation
 
 ## 🚢 Deployment
 
-### Backend Deployment (PM2 on Ubuntu/AWS)
+### Docker Deployment (Recommended)
 
-1. **Install PM2**
+The application is containerized using Docker for easy deployment on any cloud platform (AWS, Azure, GCP, DigitalOcean, etc.).
+
+#### Prerequisites
+- Docker and Docker Compose installed
+- MongoDB Atlas account (or any cloud MongoDB service)
+- Google OAuth credentials configured
+- Google Gemini API key
+
+#### Deployment Steps
+
+1. **Clone the Repository**
    ```bash
-   npm install -g pm2
+   git clone <repository-url>
+   cd project-management
    ```
 
-2. **Navigate to Backend**
+2. **Configure Environment Variables**
+   
+   Create a `.env` file in the root directory:
+   ```env
+   # Server Configuration
+   PORT=5000
+   NODE_ENV=production
+   
+   # Database (Use MongoDB Atlas or any cloud MongoDB)
+   MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/dbname
+   
+   # JWT Secret (Generate a strong secret)
+   JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
+   
+   # Google OAuth (Production credentials)
+   GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=your-google-client-secret
+   
+   # Frontend URL (Your production domain)
+   FRONTEND_URL=https://yourdomain.com
+   
+   # Google Gemini AI
+   GEMINI_API_KEY=your-gemini-api-key
+   
+   # API URL for frontend
+   VITE_API_URL=https://api.yourdomain.com
+   VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
+   ```
+
+3. **Build and Start Containers**
+   ```bash
+   docker-compose up -d --build
+   ```
+   
+   This will:
+   - Build the backend Docker image
+   - Build the frontend Docker image
+   - Start both services
+   - Backend runs on port 5000
+   - Frontend runs on port 5173 (or configured port)
+
+4. **Verify Deployment**
+   ```bash
+   # Check running containers
+   docker-compose ps
+   
+   # View logs
+   docker-compose logs -f
+   
+   # View specific service logs
+   docker-compose logs -f backend
+   docker-compose logs -f frontend
+   ```
+
+5. **Configure Reverse Proxy (Nginx/Caddy)**
+   
+   Set up a reverse proxy to handle:
+   - SSL/TLS certificates
+   - Domain routing
+   - Load balancing (if needed)
+   
+   Example Nginx configuration:
+   ```nginx
+   # Frontend
+   server {
+       listen 80;
+       server_name yourdomain.com;
+       
+       location / {
+           proxy_pass http://localhost:5173;
+           proxy_http_version 1.1;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection 'upgrade';
+           proxy_set_header Host $host;
+           proxy_cache_bypass $http_upgrade;
+       }
+   }
+   
+   # Backend API
+   server {
+       listen 80;
+       server_name api.yourdomain.com;
+       
+       location / {
+           proxy_pass http://localhost:5000;
+           proxy_http_version 1.1;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection 'upgrade';
+           proxy_set_header Host $host;
+           proxy_cache_bypass $http_upgrade;
+       }
+   }
+   ```
+
+6. **Useful Docker Commands**
+   ```bash
+   # Stop containers
+   docker-compose down
+   
+   # Rebuild after code changes
+   docker-compose up -d --build
+   
+   # View resource usage
+   docker stats
+   
+   # Execute commands in container
+   docker-compose exec backend sh
+   
+   # Remove all containers and volumes
+   docker-compose down -v
+   ```
+
+### Alternative: Manual Deployment
+
+If you prefer not to use Docker:
+
+1. **Backend Deployment**
    ```bash
    cd backend
    npm install
    npm run build
+   npm start
    ```
 
-3. **Configure Production Environment**
-   - Update `.env` with production values
-   - Set MongoDB Atlas URI
-   - Configure production frontend URL
-
-4. **Start with PM2**
-   ```bash
-   pm2 start ecosystem.config.js
-   pm2 save
-   pm2 startup
-   ```
-
-### Frontend Deployment
-
-1. **Build Production Bundle**
+2. **Frontend Deployment**
    ```bash
    cd frontend
+   npm install
    npm run build
+   # Deploy dist folder to static hosting (Vercel, Netlify, etc.)
    ```
 
-2. **Deploy to hosting** (Vercel, Netlify, etc.)
-   - Upload `dist` folder
-   - Configure environment variables
-   - Set up domain
+### Cloud Deployment Platforms
+
+- **AWS**: EC2, ECS, or App Runner with Docker
+- **Azure**: Container Instances or App Service
+- **Google Cloud**: Cloud Run or GKE
+- **DigitalOcean**: App Platform or Droplets with Docker
+- **Railway/Render**: Direct Docker deployment
+
+### Important Security Notes
+
+- Always use strong, unique secrets for `JWT_SECRET`
+- Use environment variables for all sensitive data
+- Enable HTTPS in production
+- Use MongoDB Atlas IP whitelist for added security
+- Keep Docker images updated
+- Regularly update dependencies
 
 ---
 
