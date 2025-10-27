@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { summarizeTasks, answerQuestion } from '../services/aiService';
+import { summarizeTasks, answerQuestion, answerPromot } from '../services/aiService';
 import Project from '../models/Project';
 import Organization from '../models/Organization';
 import { TenantDatabaseManager } from '../services/tenantDatabaseManager';
@@ -116,5 +116,33 @@ export const answerTaskQuestion = async (req: Request, res: Response): Promise<v
     return;
   } catch (error) {
     res.status(500).json({ message: 'Error answering question', error });
+  }
+};
+
+// Generate task description based on title using AI
+export const generateTaskDescription = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = (req as any).user.userId;
+    const { title } = req.body;
+    
+    if (!title) {
+      res.status(400).json({ message: 'Task title is required' });
+      return;
+    }
+    
+    // Create a prompt for AI to generate description
+    const generationPrompt = `Generate a detailed, professional description for a task titled: "${title}". 
+    The description should be actionable, clear, and include key points about what needs to be done. 
+    Keep it concise but informative (2-4 sentences). 
+    Dont include ai generated text for example: Of course. Here are a few options, 
+    from a general-purpose description to more specific ones, all tailored to be professional and actionable. and may more`;
+    
+    // Use the AI service to generate description
+    const description = await answerPromot(generationPrompt, userId);
+    
+    res.status(200).json({ description });
+    return;
+  } catch (error) {
+    res.status(500).json({ message: 'Error generating description', error });
   }
 };

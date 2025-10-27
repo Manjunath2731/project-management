@@ -1,7 +1,8 @@
 import express from 'express';
 import {
   summarizeProjectTasks,
-  answerTaskQuestion
+  answerTaskQuestion,
+  generateTaskDescription
 } from '../controllers/aiController';
 import { authenticateToken } from '../middleware/authMiddleware';
 
@@ -12,5 +13,6 @@ router.use(authenticateToken);
 
 router.get('/summarize/:projectId', summarizeProjectTasks);
 router.post('/answer/:taskId', answerTaskQuestion);
+router.post('/generate-description', generateTaskDescription);
 
 export default router;

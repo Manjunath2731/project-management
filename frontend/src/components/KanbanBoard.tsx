@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import type { Project, Task } from '../services/api';
 import { useTasks } from '../hooks/useTasks';
 import { useAI } from '../hooks/useAI';
-import { useAppSelector } from '../hooks/useAppSelector';
+import { useAppSelector, useAppDispatch } from '../hooks/useAppSelector';
 import { taskApi } from '../services/apiService';
 import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
 import type { ITask as ExtendedTask } from '../types';
 import KanbanBoardSectionManager from './KanbanBoardSectionManager';
 import { kanbanBoardSectionApi } from '../services/kanbanBoardSectionService';
+import { generateTaskDescription, clearGeneratedDescription } from '../store/taskSlice';
 
 interface KanbanBoardProps {
   project: Project;
@@ -24,6 +25,8 @@ interface TaskWithDetails extends Task {
 
 const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member', organizationId }) => {
   const { user } = useAppSelector((state: any) => state.auth);
+  const dispatch = useAppDispatch();
+  const { generatingDescription, generatedDescription } = useAppSelector((state: any) => state.tasks);
   const { tasks, loading, error, createTask, moveTask } = useTasks(project._id);
   const { members } = useOrganizationMembers(organizationId || '');
   const { loading: aiLoading, summarizeProjectTasks, answerTaskQuestion } = useAI();
@@ -443,6 +446,23 @@ ${fullSummary}`;
     } catch (err) {
       console.error('Failed to answer question', err);
       setAiResponse('Sorry, I encountered an error while processing your request.');
+    }
+  };
+
+  // Generate description with AI based on task title using Redux
+  const handleGenerateDescription = async () => {
+    console.log('title', title);
+    if (!title.trim()) {
+      alert('Please enter a task title first');
+      return;
+    }
+
+    try {
+      const result = await dispatch(generateTaskDescription({ title })).unwrap();
+      setDescription(result);
+    } catch (err) {
+      console.error('Failed to generate description', err);
+      alert('Failed to generate description. Please try again.');
     }
   };
 
@@ -979,13 +999,39 @@ ${fullSummary}`;
               />
             </div>
             <div className="mb-4">
-              <label htmlFor="description" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Description
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="description" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Description
+                </label>
+                <button
+                  type="button"
+                  onClick={handleGenerateDescription}
+                  disabled={!title.trim() || generatingDescription}
+                  className="flex items-center gap-1 px-3 py-1 text-xs font-medium text-white bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg transform hover:-translate-y-0.5 disabled:transform-none"
+                >
+                  {generatingDescription ? (
+                    <>
+                      <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      <span>Generating...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                      </svg>
+                      <span>Generate with AI</span>
+                    </>
+                  )}
+                </button>
+              </div>
               <textarea
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                placeholder="Enter description or use AI to generate one based on the task title..."
                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
                 rows={3}
               />

@@ -93,3 +93,35 @@ Please provide a helpful answer based on the task information:`;
     throw new Error('Failed to answer question');
   }
 };
+
+export const answerPromot = async (question: string, userId: string): Promise<string> => {
+  try {
+    // Get user to access their API key and model preference
+    const user = await User.findById(userId);
+    
+    if (!user) {
+      throw new Error('User not found');
+    }
+    
+    // Use user's API key or fallback to environment variable
+    const apiKey = user.apiKey || process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error('No API key available');
+    }
+    
+    // Use user's model preference or fallback to default
+    const modelPreference = user.apiModel || 'gemini-pro-latest';
+    
+    // Generate answer using Gemini
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: modelPreference });
+    const result = await model.generateContent(question);
+    const response = await result.response;
+    const text = response.text();
+    
+    return text;
+  } catch (error) {
+    console.error('Error answering question:', error);
+    throw new Error('Failed to answer question');
+  }
+};
