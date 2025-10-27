@@ -27,7 +27,7 @@ interface TaskWithDetails extends Task {
 const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member', organizationId }) => {
   const { user } = useAppSelector((state: any) => state.auth);
   const dispatch = useAppDispatch();
-  const { tasks, loading, error, createTask, moveTask, updateTask, deleteTask } = useTasks(project._id);
+  const { tasks, loading, error, createTask, moveTask, updateTask, deleteTask, fetchTasks } = useTasks(project._id);
   const { members } = useOrganizationMembers(organizationId || '');
   const { loading: aiLoading, summarizeProjectTasks, answerTaskQuestion } = useAI();
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -362,10 +362,11 @@ ${fullSummary}`;
     
     try {
       await taskApi.assignTask(taskId, assigneeId);
-      // Refresh tasks
-      window.location.reload();
+      // Refresh the kanban board to show updated assignment
+      await fetchTasks();
     } catch (err) {
       console.error('Failed to assign task', err);
+      alert('Failed to assign task. Please try again.');
     }
   };
 
