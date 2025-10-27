@@ -7,11 +7,11 @@ import { TenantDatabaseManager } from '../services/tenantDatabaseManager';
 export const createKanbanBoardSection = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = (req as any).user.userId;
-    const { title, color, order, organizationId } = req.body;
+    const { title, color, order, organization } = req.body;
     
     // Find the organization and verify user is a member
     const organizationRef = await Organization.findOne({
-      _id: organizationId,
+      _id: organization,
       'members.user': userId
     }).populate('tenant');
     
@@ -49,7 +49,7 @@ export const createKanbanBoardSection = async (req: Request, res: Response): Pro
       try {
         const tenantModels = await TenantDatabaseManager.getTenantModels(organizationRef.tenant.toString());
         // Get the highest order value and increment by 1 if not provided
-        const sections = await tenantModels.KanbanBoardSection.find({ organization: organizationId });
+        const sections = await tenantModels.KanbanBoardSection.find({ organization: organization });
         const maxOrder = sections.length > 0 ? Math.max(...sections.map(s => s.order)) : -1;
         const newOrder = order !== undefined ? order : maxOrder + 1;
         
@@ -57,7 +57,7 @@ export const createKanbanBoardSection = async (req: Request, res: Response): Pro
           title,
           color,
           order: newOrder,
-          organization: organizationId,
+          organization: organization,
           tenant: organizationRef.tenant
         });
         
