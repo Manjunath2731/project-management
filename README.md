@@ -585,19 +585,49 @@ If you prefer not to use Docker:
 ## 📸 Screenshots
 
 ### Landing Page
-Modern, professional landing page with Google OAuth integration
+Modern, professional landing page with Google OAuth integration and feature highlights.
 
-### Dashboard
-Multi-organization dashboard with quick access to all your workspaces
+![Landing Page](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/landingpage.JPG)
 
-### Organization View
-Manage projects, team members, and organization settings
+### Main Dashboard
+Multi-organization dashboard with quick access to all your projects and workspaces.
+
+![Main Dashboard](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/mainpage.JPG)
 
 ### Kanban Board
-Drag-and-drop task management with customizable columns
+Drag-and-drop task management with customizable columns and intuitive interface.
 
-### Dark Mode
-Seamless dark/light theme switching for comfortable viewing
+![Kanban Board](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/borad.JPG)
+
+### Board Settings
+Customize your board columns, manage sections, and configure project preferences.
+
+![Board Settings](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/boardsetting.JPG)
+
+### Task Creation
+Create detailed tasks with descriptions, assignments, and status tracking.
+
+![Task Creation](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/task.JPG)
+
+### AI Chat Assistant
+Interact with AI-powered chat assistant for project insights and intelligent Q&A.
+
+![Chat Assistant](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/chatassistent.JPG)
+
+### AI Summary
+Get instant AI-generated summaries of your projects and tasks using Google Gemini.
+
+![AI Summary](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/summarry.JPG)
+
+### Settings Menu
+Access user settings, preferences, and account management options.
+
+![Settings Menu](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/settingmenu.JPG)
+
+### User Settings
+Manage your profile, notifications, and personal preferences.
+
+![User Settings](https://manjunath-files.s3.ap-south-1.amazonaws.com/images/usersettings.JPG)
 
 ---
 
