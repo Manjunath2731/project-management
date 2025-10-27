@@ -38,6 +38,9 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [question, setQuestion] = useState('');
   const [selectedTaskForQuestion, setSelectedTaskForQuestion] = useState<TaskWithDetails | null>(null);
   const [answer, setAnswer] = useState<string | null>(null);
+  // Add state for multi-select mode
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
   // Add state for view mode
   const [viewMode, setViewMode] = useState<'board' | 'list' | 'table'>('board');
   // Add state for AI chat panel
@@ -52,6 +55,9 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   
   // Modal handlers
   const handleOpenTaskModal = (task?: TaskWithDetails, sectionId?: string) => {
+    // Don't open modal if in select mode
+    if (isSelectMode) return;
+    
     if (task) {
       setSelectedTask(task);
     } else {
@@ -93,6 +99,75 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
     } catch (err) {
       console.error('Failed to delete task', err);
       alert('Failed to delete task. Please try again.');
+    }
+  };
+
+  // Multi-select handlers
+  const toggleSelectMode = () => {
+    setIsSelectMode(!isSelectMode);
+    if (isSelectMode) {
+      // Clear selections when exiting select mode
+      setSelectedTaskIds(new Set());
+    }
+  };
+
+  const toggleTaskSelection = (taskId: string) => {
+    const newSelected = new Set(selectedTaskIds);
+    if (newSelected.has(taskId)) {
+      newSelected.delete(taskId);
+    } else {
+      newSelected.add(taskId);
+    }
+    setSelectedTaskIds(newSelected);
+  };
+
+  const handleSummarizeSelected = async () => {
+    if (selectedTaskIds.size === 0) {
+      alert('Please select at least one task to summarize');
+      return;
+    }
+
+    try {
+      const selectedTasks = tasks.filter(task => selectedTaskIds.has(task._id));
+      
+      // Create a detailed task list for AI
+      const taskList = selectedTasks.map((task: any) => {
+        const assigneeName = task.assignee ? getMemberName(task.assignee) : 'Unassigned';
+        const priority = task.priority || 'medium';
+        return `  • **${task.title}**
+    - Description: ${task.description || 'No description'}
+    - Status: ${task.status}
+    - Priority: ${priority.charAt(0).toUpperCase() + priority.slice(1)}
+    - Assigned to: ${assigneeName}
+    - Due Date: ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'Not set'}`;
+      }).join('\n\n');
+
+      const summaryPrompt = `**Selected Tasks Summary** (${selectedTasks.length} task${selectedTasks.length !== 1 ? 's' : ''})
+
+${taskList}
+
+---
+
+Please provide:
+1. Overall progress assessment
+2. Key priorities and dependencies
+3. Potential blockers or risks
+4. Recommended next actions`;
+      
+      // Get AI summary
+      const summaryText = await summarizeProjectTasks(project._id);
+      
+      setSummary(`${summaryPrompt}\n\n**AI Analysis:**\n${summaryText}`);
+      setShowSummary(true);
+      setAnswer(null);
+      
+      // Exit select mode after summarizing
+      setIsSelectMode(false);
+      setSelectedTaskIds(new Set());
+    } catch (err) {
+      console.error('Failed to summarize selected tasks', err);
+      setSummary('Failed to generate summary. Please try again.');
+      setShowSummary(true);
     }
   };
 
@@ -539,16 +614,46 @@ ${fullSummary}`;
               selectedSectionForStats === column.id ? 'scale-[1.01]' : ''
             }`}
           >
-            {getTasksByStatus(column.id).map(task => (
+            {getTasksByStatus(column.id).map(task => {
+              const isSelected = selectedTaskIds.has(task._id);
+              return (
               <div
                 key={task._id}
-                draggable={canMoveTask(task as TaskWithDetails)}
+                draggable={!isSelectMode && canMoveTask(task as TaskWithDetails)}
                 onDragStart={(e) => handleDragStart(e, task as TaskWithDetails)}
-                onClick={() => handleOpenTaskModal(task as TaskWithDetails)}
-                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 hover:shadow-md transition-all cursor-pointer border border-gray-200 dark:border-gray-600 group ${
-                  !canMoveTask(task as TaskWithDetails) ? 'opacity-75' : ''
+                onClick={() => {
+                  if (isSelectMode) {
+                    toggleTaskSelection(task._id);
+                  } else {
+                    handleOpenTaskModal(task as TaskWithDetails);
+                  }
+                }}
+                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 hover:shadow-md transition-all cursor-pointer border-2 group ${
+                  !canMoveTask(task as TaskWithDetails) && !isSelectMode ? 'opacity-75' : ''
+                } ${
+                  isSelected ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20' : 'border-gray-200 dark:border-gray-600'
                 }`}
               >
+                {/* Checkbox for select mode */}
+                {isSelectMode && (
+                  <div className="flex items-center mb-2">
+                    <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${
+                      isSelected 
+                        ? 'bg-indigo-600 border-indigo-600' 
+                        : 'border-gray-300 dark:border-gray-500 bg-white dark:bg-gray-700'
+                    }`}>
+                      {isSelected && (
+                        <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                        </svg>
+                      )}
+                    </div>
+                    <span className="ml-2 text-xs font-medium text-gray-600 dark:text-gray-400">
+                      {isSelected ? 'Selected' : 'Click to select'}
+                    </span>
+                  </div>
+                )}
+                
                 <div className="flex items-start gap-2 mb-2">
                   <svg className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -640,7 +745,8 @@ ${fullSummary}`;
                   </div>
                 </div>
               </div>
-            ))}
+            );
+            })}
             
             <button
               onClick={() => handleOpenTaskModal(undefined, column.id)}
@@ -816,6 +922,57 @@ ${fullSummary}`;
             <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{project.name}</h1>
           </div>
           <div className="flex items-center gap-2">
+            {/* Select Mode Controls */}
+            {isSelectMode && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/40 border border-purple-300 dark:border-purple-700">
+                <svg className="w-4 h-4 text-purple-600 dark:text-purple-400" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5 6a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V8z" clipRule="evenodd" />
+                </svg>
+                <span className="text-sm font-medium text-purple-700 dark:text-purple-300">
+                  {selectedTaskIds.size} task{selectedTaskIds.size !== 1 ? 's' : ''} selected
+                </span>
+              </div>
+            )}
+            
+            {isSelectMode && selectedTaskIds.size > 0 && (
+              <button
+                onClick={handleSummarizeSelected}
+                disabled={aiLoading}
+                className="px-3 py-1.5 text-sm bg-purple-600 hover:bg-purple-700 text-white rounded flex items-center gap-1 shadow-md transition-all duration-200 disabled:opacity-50"
+              >
+                {aiLoading ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>Summarizing...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                    </svg>
+                    <span>Summarize Selected</span>
+                  </>
+                )}
+              </button>
+            )}
+            
+            <button
+              onClick={toggleSelectMode}
+              className={`px-3 py-1.5 text-sm rounded flex items-center gap-1 transition-all duration-200 ${
+                isSelectMode
+                  ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-md'
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-600'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+              </svg>
+              <span>{isSelectMode ? 'Exit Select Mode' : 'Select Tasks'}</span>
+            </button>
+            
             {selectedSectionForStats && (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 border border-indigo-300 dark:border-indigo-700">
                 <svg className="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="currentColor" viewBox="0 0 20 20">
