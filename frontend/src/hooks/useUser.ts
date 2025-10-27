@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { userApi } from '../services/apiService';
 import type { IUser } from '../types';
 

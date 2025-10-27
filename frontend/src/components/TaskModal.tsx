@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAppSelector, useAppDispatch } from '../hooks/useAppSelector';
 import { generateTaskDescription } from '../store/taskSlice';
-import type { IOrganizationMember, MemberRole } from '../types';
+import type { IOrganizationMember } from '../types';
 
 interface TaskModalProps {
   isOpen: boolean;

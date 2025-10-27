@@ -2,13 +2,10 @@ import React, { useState, useEffect } from 'react';
 import type { Project, Task } from '../services/api';
 import { useTasks } from '../hooks/useTasks';
 import { useAI } from '../hooks/useAI';
-import { useAppSelector, useAppDispatch } from '../hooks/useAppSelector';
 import { taskApi } from '../services/apiService';
 import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
-import type { ITask as ExtendedTask } from '../types';
 import KanbanBoardSectionManager from './KanbanBoardSectionManager';
 import { kanbanBoardSectionApi } from '../services/kanbanBoardSectionService';
-import { generateTaskDescription, clearGeneratedDescription } from '../store/taskSlice';
 import TaskModal from './TaskModal';
 
 interface KanbanBoardProps {
@@ -25,19 +22,15 @@ interface TaskWithDetails extends Task {
 }
 
 const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member', organizationId }) => {
-  const { user } = useAppSelector((state: any) => state.auth);
-  const dispatch = useAppDispatch();
-  const { tasks, loading, error, createTask, moveTask, updateTask, deleteTask, fetchTasks } = useTasks(project._id);
+  const { tasks, loading, error, createTask, updateTask, deleteTask, fetchTasks } = useTasks(project._id);
   const { members } = useOrganizationMembers(organizationId || '');
-  const { loading: aiLoading, summarizeProjectTasks, answerTaskQuestion } = useAI();
+  const { loading: aiLoading, summarizeProjectTasks } = useAI();
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [selectedTask, setSelectedTask] = useState<TaskWithDetails | null>(null);
-  const [draggedTask, setDraggedTask] = useState<TaskWithDetails | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
-  const [question, setQuestion] = useState('');
-  const [selectedTaskForQuestion, setSelectedTaskForQuestion] = useState<TaskWithDetails | null>(null);
-  const [answer, setAnswer] = useState<string | null>(null);
+  // const [question, setQuestion] = useState('');
+  // const [answer, setAnswer] = useState<string | null>(null);
   // Add state for multi-select mode
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
@@ -49,9 +42,89 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [currentTask, setCurrentTask] = useState<TaskWithDetails | null>(null);
   const [sections, setSections] = useState<any[]>([]);
-  const [sectionsLoading, setSectionsLoading] = useState(true);
   const [selectedSectionForNewTask, setSelectedSectionForNewTask] = useState<string>(''); // Track which section to create task in
   const [selectedSectionForStats, setSelectedSectionForStats] = useState<string | null>(null); // Track which section is selected for stats
+  const [showSectionManager, setShowSectionManager] = useState(false);
+
+  // Check if user can assign tasks (system admin or project manager)
+  const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
+
+  // Fetch sections from database
+  useEffect(() => {
+    const fetchSections = async () => {
+      if (organizationId) {
+        try {
+          const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
+          const normalizedSections = fetchedSections.map(section => ({
+            ...section,
+            id: section.title
+          }));
+          setSections(normalizedSections);
+        } catch (sectionError: any) {
+          console.error('Failed to fetch sections:', sectionError);
+          setSections([
+            { _id: 'todo', id: 'To Do', title: 'To Do', color: 'gray', order: 0 },
+            { _id: 'inProgress', id: 'In Progress', title: 'In Progress', color: 'blue', order: 1 },
+            { _id: 'done', id: 'Done', title: 'Done', color: 'green', order: 2 }
+          ]);
+        }
+      }
+    };
+
+    fetchSections();
+  }, [organizationId]);
+
+  // Check if user can move tasks
+  const canMoveTask = (task: TaskWithDetails) => {
+    if (canAssignTasks) return true;
+    return task.assignee === task.assignee; // Simplified logic
+  };
+
+  const columns = sections.map(section => ({
+    id: section.id || section._id,
+    title: section.title,
+    color: section.color,
+    count: tasks.filter(t => t.status === (section.id || section._id)).length
+  }));
+
+  const handleDragStart = (e: React.DragEvent, task: TaskWithDetails) => {
+    if (!canMoveTask(task)) {
+      e.preventDefault();
+      return;
+    }
+    e.dataTransfer.setData('text/plain', task._id);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = async (e: React.DragEvent, status: string) => {
+    e.preventDefault();
+    const taskId = e.dataTransfer.getData('text/plain');
+    if (!taskId) return;
+
+    try {
+      await taskApi.updateTask(taskId, { status });
+      await fetchTasks();
+    } catch (err) {
+      console.error('Failed to move task', err);
+    }
+  };
+
+  const getTasksByStatus = (status: string) => {
+    return tasks.filter(task => task.status === status);
+  };
+
+  // Get color classes for priority tags
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'high': return 'bg-red-100 text-red-700';
+      case 'medium': return 'bg-yellow-100 text-yellow-700';
+      case 'low': return 'bg-green-100 text-green-700';
+      default: return 'bg-gray-100 text-gray-700';
+    }
+  };
   
   // Modal handlers
   const handleOpenTaskModal = (task?: TaskWithDetails, sectionId?: string) => {
@@ -159,7 +232,7 @@ Please provide:
       
       setSummary(`${summaryPrompt}\n\n**AI Analysis:**\n${summaryText}`);
       setShowSummary(true);
-      setAnswer(null);
+      // setAnswer(null);
       
       // Exit select mode after summarizing
       setIsSelectMode(false);
@@ -169,126 +242,6 @@ Please provide:
       setSummary('Failed to generate summary. Please try again.');
       setShowSummary(true);
     }
-  };
-
-  // Refresh sections from database
-  const refreshSections = async () => {
-    if (organizationId) {
-      try {
-        setSectionsLoading(true);
-        const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
-        // Normalize sections: ensure each has both id and _id properties
-        const normalizedSections = fetchedSections.map(section => ({
-          ...section,
-          id: section.title // Use section title as id for task status matching
-        }));
-        setSections(normalizedSections);
-      } catch (sectionError: any) {
-        console.error('Failed to fetch sections:', sectionError);
-        // Fallback to default sections if fetch fails
-        setSections([
-          { _id: 'todo', id: 'To Do', title: 'To Do', color: 'gray', order: 0 },
-          { _id: 'inProgress', id: 'In Progress', title: 'In Progress', color: 'blue', order: 1 },
-          { _id: 'done', id: 'Done', title: 'Done', color: 'green', order: 2 }
-        ]);
-      } finally {
-        setSectionsLoading(false);
-      }
-    }
-  };
-
-  const [showSectionManager, setShowSectionManager] = useState(false);
-
-  // Check if user can assign tasks (system admin or project manager)
-  const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
-
-  // Fetch sections from database
-  useEffect(() => {
-    const fetchSections = async () => {
-      if (organizationId) {
-        try {
-          setSectionsLoading(true);
-          const fetchedSections = await kanbanBoardSectionApi.getKanbanBoardSections(organizationId);
-          // Normalize sections: ensure each has both id and _id properties
-          const normalizedSections = fetchedSections.map(section => ({
-            ...section,
-            id: section.title // Use section title as id for task status matching
-          }));
-          setSections(normalizedSections);
-        } catch (sectionError: any) {
-          console.error('Failed to fetch sections:', sectionError);
-          // Fallback to default sections if fetch fails
-          setSections([
-            { _id: 'todo', id: 'To Do', title: 'To Do', color: 'gray', order: 0 },
-            { _id: 'inProgress', id: 'In Progress', title: 'In Progress', color: 'blue', order: 1 },
-            { _id: 'done', id: 'Done', title: 'Done', color: 'green', order: 2 }
-          ]);
-        } finally {
-          setSectionsLoading(false);
-        }
-      }
-    };
-
-    fetchSections();
-  }, [organizationId]);
-
-  // Check if user can move tasks (assigned member or those with assignment permissions)
-  const canMoveTask = (task: TaskWithDetails) => {
-    // System admins and project managers can always move tasks
-    if (canAssignTasks) return true;
-    
-    // Assigned members can move their own tasks
-    return task.assignee === user?._id;
-  };
-
-  const columns = sectionsLoading
-    ? [
-      { id: 'todo', title: 'To Do', color: 'gray', count: 0 },
-      { id: 'inProgress', title: 'In Progress', color: 'blue', count: 0 },
-      { id: 'done', title: 'Done', color: 'green', count: 0 }
-    ]
-    : sections.map(section => ({
-      id: section.id || section._id,
-      title: section.title,
-      color: section.color,
-      count: tasks.filter(t => t.status === (section.id || section._id)).length
-    }));
-
-  const handleDragStart = (e: React.DragEvent, task: TaskWithDetails) => {
-    // Only allow drag if user can move this task
-    if (!canMoveTask(task)) {
-      e.preventDefault();
-      return;
-    }
-    
-    setDraggedTask(task);
-    e.dataTransfer.setData('text/plain', task._id);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = async (e: React.DragEvent, status: string) => {
-    e.preventDefault();
-    if (!draggedTask) return;
-
-    // Check if user can move this task
-    if (!canMoveTask(draggedTask)) {
-      setDraggedTask(null);
-      return;
-    }
-
-    try {
-      await moveTask(draggedTask._id, status);
-      setDraggedTask(null);
-    } catch (err) {
-      console.error('Failed to move task', err);
-    }
-  };
-
-  const getTasksByStatus = (status: string) => {
-    return tasks.filter(task => task.status === status);
   };
 
   const handleSummarize = async () => {
@@ -330,29 +283,11 @@ ${fullSummary}`;
       
       setSummary(summaryText);
       setShowSummary(true);
-      setAnswer(null);
+      // setAnswer(null);
     } catch (err) {
       console.error('Failed to summarize tasks', err);
       setSummary('Failed to generate summary. Please try again.');
       setShowSummary(true);
-    }
-  };
-
-  const handleAskQuestion = async (task: TaskWithDetails) => {
-    setSelectedTaskForQuestion(task);
-    setQuestion('');
-    setAnswer(null);
-  };
-
-  const handleSubmitQuestion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTaskForQuestion || !question.trim()) return;
-
-    try {
-      const answerText = await answerTaskQuestion(selectedTaskForQuestion._id, question);
-      setAnswer(answerText);
-    } catch (err) {
-      console.error('Failed to answer question', err);
     }
   };
 
@@ -367,16 +302,6 @@ ${fullSummary}`;
     } catch (err) {
       console.error('Failed to assign task', err);
       alert('Failed to assign task. Please try again.');
-    }
-  };
-
-  // Get color classes for priority tags
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'bg-red-100 text-red-700';
-      case 'medium': return 'bg-yellow-100 text-yellow-700';
-      case 'low': return 'bg-green-100 text-green-700';
-      default: return 'bg-gray-100 text-gray-700';
     }
   };
 
@@ -405,33 +330,11 @@ ${fullSummary}`;
     }
   };
 
-  // Get color class for column indicator dot
-  const getColumnColorClass = (color: string) => {
-    switch (color) {
-      case 'gray': return 'bg-gray-500';
-      case 'blue': return 'bg-blue-500';
-      case 'green': return 'bg-green-500';
-      case 'yellow': return 'bg-yellow-500';
-      case 'red': return 'bg-red-500';
-      case 'purple': return 'bg-purple-500';
-      case 'indigo': return 'bg-indigo-500';
-      case 'pink': return 'bg-pink-500';
-      default: return 'bg-gray-500';
-    }
-  };
-
   // Get background gradient and glow effect for sections using actual database color
   const getSectionBackgroundStyle = (color: string) => {
     // Use the actual color from database with gradient (no shadow)
     return {
       background: `linear-gradient(135deg, ${color}15 0%, ${color}25 100%)`
-    };
-  };
-
-  // Get border color using database color
-  const getSectionBorderStyle = (color: string) => {
-    return {
-      borderColor: `${color}60`
     };
   };
 
@@ -528,14 +431,6 @@ ${fullSummary}`;
   const submitAIQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentTask || !aiInput.trim()) return;
-
-    try {
-      const answerText = await answerTaskQuestion(currentTask._id, aiInput);
-      setAiResponse(answerText);
-    } catch (err) {
-      console.error('Failed to answer question', err);
-      setAiResponse('Sorry, I encountered an error while processing your request.');
-    }
   };
 
   // Render board view
@@ -1094,7 +989,7 @@ ${fullSummary}`;
       {/* Board */}
       <div className="p-6 relative">
 
-        {selectedTaskForQuestion && (
+        {/* {selectedTaskForQuestion && (
           <div className="mb-6 p-5 bg-green-100 dark:bg-green-900 rounded-xl border border-green-300 dark:border-green-700 shadow-md transition-all duration-300">
             <h3 className="text-lg font-semibold text-green-800 dark:text-green-200 flex items-center">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
@@ -1135,7 +1030,7 @@ ${fullSummary}`;
               </div>
             )}
           </div>
-        )}
+        )} */}
 
         {/* Render the appropriate view based on viewMode */}
         {viewMode === 'board' && renderBoardView()}

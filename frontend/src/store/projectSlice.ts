@@ -1,6 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../services/apiService';
-import type { IProject } from '../types';
 import type { ProjectState } from './types';
 
 // Define the initial state using the type

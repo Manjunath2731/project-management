@@ -1,6 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { authApi, userApi } from '../services/apiService';
-import type { IUser } from '../types';
 import type { AuthState } from './types';
 
 // Define the initial state using the type
@@ -27,7 +26,7 @@ export const fetchUserProfile = createAsyncThunk(
 export const loginWithGoogle = createAsyncThunk(
   'auth/loginWithGoogle',
   async () => {
-    window.location.href = 'http://localhost:5000/api/auth/google';
+    window.location.href = 'https://apiteamhive.fun/api/auth/google';
   }
 );
 

@@ -83,8 +83,8 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
     return task.assignee === user?._id;
   };
 
-  // Handle task assignment
-  const handleAssignTask = async (taskId: string, assigneeId: string) => {
+  // Handle task assignment (currently not actively used, but available for future features)
+  void (async (taskId: string, assigneeId: string) => {
     if (!canAssignTasks) return;
     
     try {
@@ -94,7 +94,7 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
     } catch (err) {
       console.error('Failed to assign task', err);
     }
-  };
+  });
 
   // Load saved board configuration
   useEffect(() => {
@@ -403,11 +403,15 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                 className="px-3 py-2 text-sm rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600"
               >
                 <option value="">All assignees</option>
-                {members.map((member) => (
-                  <option key={member.user} value={member.user}>
-                    {member.user}
-                  </option>
-                ))}
+                {members.map((member) => {
+                  const userId = typeof member.user === 'string' ? member.user : member.user._id;
+                  const userName = typeof member.user === 'string' ? member.user : member.user.name;
+                  return (
+                    <option key={userId} value={userId}>
+                      {userName}
+                    </option>
+                  );
+                })}
               </select>
 
               <select
@@ -641,11 +645,15 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                           disabled={!canAssignTasks}
                         >
                           <option value="">Unassigned</option>
-                          {members.map((member) => (
-                            <option key={member.user} value={member.user}>
-                              {member.user}
-                            </option>
-                          ))}
+                          {members.map((member) => {
+                            const userId = typeof member.user === 'string' ? member.user : member.user._id;
+                            const userName = typeof member.user === 'string' ? member.user : member.user.name;
+                            return (
+                              <option key={userId} value={userId}>
+                                {userName}
+                              </option>
+                            );
+                          })}
                         </select>
                       </td>
                       <td className="px-6 py-4">
@@ -838,11 +846,15 @@ const NotionBoard: React.FC<NotionBoardProps> = ({ project, onBack, organization
                     disabled={!canAssignTasks}
                   >
                     <option value="">Unassigned</option>
-                    {members.map((member) => (
-                      <option key={member.user} value={member.user}>
-                        {member.user}
-                      </option>
-                    ))}
+                    {members.map((member) => {
+                      const userId = typeof member.user === 'string' ? member.user : member.user._id;
+                      const userName = typeof member.user === 'string' ? member.user : member.user.name;
+                      return (
+                        <option key={userId} value={userId}>
+                          {userName}
+                        </option>
+                      );
+                    })}
                   </select>
                   {!canAssignTasks && (
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">

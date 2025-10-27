@@ -58,7 +58,9 @@ export const useOrganizations = () => {
 
   const addMember = async (id: string, member: { email: string; role?: 'admin' | 'member' }) => {
     try {
-      await organizationApi.addMember(id, member);
+      // Note: organizationApi.inviteMember should be used instead of addMember
+      // This function is kept for backward compatibility
+      await organizationApi.inviteMember(id, member);
       // Refresh the organization data
       fetchOrganizations();
     } catch (err) {

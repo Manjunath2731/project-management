@@ -91,7 +91,7 @@ const UserSettings: React.FC = () => {
             id="apiKey"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            onFocus={(e) => {
+            onFocus={() => {
               // Clear placeholder dots when user focuses to enter new key
               if (apiKey === '••••••••••••••••') {
                 setApiKey('');

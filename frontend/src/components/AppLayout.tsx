@@ -15,7 +15,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [organizations, setOrganizations] = useState<IOrganization[]>([]);
   const [selectedOrganization, setSelectedOrganization] = useState<IOrganization | null>(null);
   const [projects, setProjects] = useState<IProject[]>([]);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (user) {
@@ -25,7 +24,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   const fetchOrganizations = async () => {
     try {
-      setLoading(true);
       const orgs = await organizationApi.getUserOrganizations();
       setOrganizations(orgs);
       
@@ -35,8 +33,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       }
     } catch (err) {
       console.error('Error fetching organizations:', err);
-    } finally {
-      setLoading(false);
     }
   };
 

@@ -1,6 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { organizationApi } from '../services/apiService';
-import type { IOrganization } from '../types';
 import type { OrganizationState } from './types';
 
 // Define the initial state using the type

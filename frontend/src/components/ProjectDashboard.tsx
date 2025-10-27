@@ -1,6 +1,5 @@
 import React from 'react';
 import type { IProject } from '../types';
-import NotionBoard from './NotionBoard';
 import KanbanBoard from './KanbanBoard';
 
 interface ProjectDashboardProps {
@@ -10,7 +9,7 @@ interface ProjectDashboardProps {
   userRole?: string; // Add userRole prop
 }
 
-const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, onBack, organizationId, userRole }) => {
+const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ project, organizationId, userRole }) => {
   // Using Notion view by default and pass userRole to NotionBoard
   return (
     <div>
