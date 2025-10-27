@@ -40,8 +40,8 @@ export const summarizeProjectTasks = async (req: Request, res: Response): Promis
             
             // Get tasks for this project from tenant database
             const tasks = await tenantModels.Task.find({ projectId }).sort({ createdAt: -1 });
-            
-            // Pass tasks data to the AI service
+
+            // Pass tasks data to the AI service (it now handles errors gracefully)
             const summary = await summarizeTasks(tasks, projectId, userId);
             res.status(200).json({ summary });
             return;
@@ -101,8 +101,17 @@ export const answerTaskQuestion = async (req: Request, res: Response): Promise<v
             }
             
             // Pass task data to the AI service
-            const answer = await answerQuestion(question, tenantTask, userId);
-            res.status(200).json({ answer });
+            try {
+              const answer = await answerQuestion(question, tenantTask, userId);
+              res.status(200).json({ answer });
+            } catch (aiError: any) {
+              // If AI service fails, return a user-friendly message
+              console.error('AI service error:', aiError);
+              res.status(503).json({
+                message: 'AI service is temporarily unavailable. Please try again in a few moments.',
+                error: aiError.message
+              });
+            }
             return;
           }
         } catch (tenantError) {
@@ -138,9 +147,17 @@ export const generateTaskDescription = async (req: Request, res: Response): Prom
     from a general-purpose description to more specific ones, all tailored to be professional and actionable. and may more`;
     
     // Use the AI service to generate description
-    const description = await answerPromot(generationPrompt, userId);
-    
-    res.status(200).json({ description });
+    try {
+      const description = await answerPromot(generationPrompt, userId);
+      res.status(200).json({ description });
+    } catch (aiError: any) {
+      // If AI service fails, return a user-friendly message
+      console.error('AI service error:', aiError);
+      res.status(503).json({
+        message: 'AI service is temporarily unavailable. Please try again in a few moments.',
+        error: aiError.message
+      });
+    }
     return;
   } catch (error) {
     res.status(500).json({ message: 'Error generating description', error });
