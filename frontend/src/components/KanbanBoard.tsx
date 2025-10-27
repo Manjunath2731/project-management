@@ -199,8 +199,6 @@ Please provide:
 
   const [showSectionManager, setShowSectionManager] = useState(false);
 
-  console.log("userRole", userRole);
-
   // Check if user can assign tasks (system admin or project manager)
   const canAssignTasks = userRole === 'systemAdmin' || userRole === 'projectManager';
 

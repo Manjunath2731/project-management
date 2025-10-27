@@ -69,6 +69,7 @@ const ProjectWrapper: React.FC = () => {
     
     // First check if user is the project manager for this specific project
     const project = projects.find((p: any) => p._id === projectId);
+    
     if (project && project.projectManager) {
       const projectManagerId = typeof project.projectManager === 'string' 
         ? project.projectManager 
