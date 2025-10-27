@@ -14,7 +14,7 @@ const ProjectWrapper: React.FC = () => {
   
   const { user } = useAppSelector((state: any) => state.auth);
   const { organizations, selectedOrganization } = useAppSelector((state: any) => state.organizations);
-  const { projects } = useAppSelector((state: any) => state.projects);
+  const { projects, loading: projectsLoading } = useAppSelector((state: any) => state.projects);
 
   useEffect(() => {
     if (user) {
@@ -25,11 +25,20 @@ const ProjectWrapper: React.FC = () => {
           const org = result.payload?.find((o: any) => o._id === project.organization) || null;
           if (org) {
             dispatch(setSelectedOrganization(org));
+            // Fetch projects for this organization
+            dispatch(fetchProjectsByOrganization(org._id));
           }
+        } else {
+          // If project not found in current projects array, try to fetch from all organizations
+          const orgs = result.payload || [];
+          // Fetch projects from all organizations to find the one we need
+          orgs.forEach((org: any) => {
+            dispatch(fetchProjectsByOrganization(org._id));
+          });
         }
       });
     }
-  }, [user, projectId, projects, dispatch]);
+  }, [user, projectId, dispatch]);
 
   const handleSelectOrganization = (org: any) => {
     navigate(`/organization/${org._id}`);
@@ -54,17 +63,32 @@ const ProjectWrapper: React.FC = () => {
     navigate('/');
   };
 
-  // Get user role for the current organization
+  // Get user role for the current project
   const getUserRole = () => {
     if (!user || !selectedOrganization) return 'member';
     
-    // Make sure members array exists
+    // First check if user is the project manager for this specific project
+    const project = projects.find((p: any) => p._id === projectId);
+    if (project && project.projectManager) {
+      const projectManagerId = typeof project.projectManager === 'string' 
+        ? project.projectManager 
+        : project.projectManager._id;
+      
+      if (projectManagerId === user._id) {
+        return 'projectManager';
+      }
+    }
+    
+    // Then check organization role
     if (!selectedOrganization.members || !Array.isArray(selectedOrganization.members)) {
       return 'member';
     }
     
     const member = selectedOrganization.members.find(
-      (m: any) => m.user === user._id
+      (m: any) => {
+        const memberId = typeof m.user === 'string' ? m.user : m.user._id;
+        return memberId === user._id;
+      }
     );
     
     return member ? member.role : 'member';
@@ -76,6 +100,28 @@ const ProjectWrapper: React.FC = () => {
 
   // Find the selected project
   const selectedProject: any = projects.find((project: any) => project._id === projectId) || null;
+
+  // Show loading state while projects are being fetched
+  if (projectsLoading && !selectedProject) {
+    return (
+      <DashboardLayout 
+        user={user} 
+        onLogout={handleLogout}
+        organizations={organizations}
+        selectedOrganization={selectedOrganization}
+        onSelectOrganization={handleSelectOrganization}
+        projects={projects}
+        onSelectProject={handleSelectProject}
+      >
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto mb-4"></div>
+            <p className="text-gray-600 dark:text-gray-300">Loading project...</p>
+          </div>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   if (!selectedProject) {
     return (

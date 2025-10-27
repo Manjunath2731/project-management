@@ -5,14 +5,28 @@ import User from '../models/User';
 export const getUserProfile = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = (req as any).user.userId;
-    const user = await User.findById(userId).select('-apiKey');
+    const user = await User.findById(userId);
     
     if (!user) {
       res.status(404).json({ message: 'User not found' });
       return;
     }
     
-    res.status(200).json(user);
+    // Return user data with apiKey masked for security
+    const userData = {
+      _id: user._id,
+      googleId: user.googleId,
+      email: user.email,
+      name: user.name,
+      picture: user.picture,
+      apiModel: user.apiModel || 'gemini-pro-latest',
+      hasApiKey: !!user.apiKey, // Boolean flag to indicate if API key is set
+      organizations: user.organizations,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt
+    };
+    
+    res.status(200).json(userData);
   } catch (error) {
     res.status(500).json({ message: 'Error fetching user profile', error });
   }

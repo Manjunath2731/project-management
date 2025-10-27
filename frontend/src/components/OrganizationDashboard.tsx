@@ -3,6 +3,8 @@ import type { IOrganization, IProject, IOrganizationMember } from '../types';
 import { useProjectsByOrg } from '../hooks/useProjectsByOrg';
 import { organizationApi, invitationApi } from '../services/apiService';
 import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
+import { useAppDispatch } from '../hooks/useAppSelector';
+import { fetchOrganizations } from '../store/organizationSlice';
 
 interface OrganizationDashboardProps {
   organization: IOrganization;
@@ -15,10 +17,11 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({
   organization, 
   onBack, 
   onProjectSelect, 
-  userRole = 'member' // Default to 'member' if not provided
+  userRole = 'member'// Default to 'member' if not provided
 }) => {
+  const dispatch = useAppDispatch();
   const { projects, loading, error, createProject } = useProjectsByOrg(organization._id);
-  const { members, loading: membersLoading, error: membersError, updateMemberRole } = useOrganizationMembers(organization._id);
+  const { members, loading: membersLoading, error: membersError, updateMemberRole, fetchMembers } = useOrganizationMembers(organization._id);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -61,28 +64,46 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({
       setInviteEmail('');
       setInviteRole('member');
       
-      // Refresh invitations
-      fetchInvitations();
-    } catch (err) {
+      // Refresh invitations and members immediately
+      await fetchInvitations();
+      await fetchMembers();
+      
+      // Also refresh organizations in Redux store
+      dispatch(fetchOrganizations());
+      
+      // Show success message
+      alert('Invitation sent successfully!');
+    } catch (err: any) {
       console.error('Failed to invite member', err);
+      alert(err.message || 'Failed to invite member. Please try again.');
     }
   };
 
   const handleUpdateRole = async (memberId: string, role: string) => {
     try {
       await updateMemberRole(memberId, role);
+      // Refresh organizations in Redux store
+      dispatch(fetchOrganizations());
     } catch (err) {
       console.error('Failed to update member role', err);
+      alert('Failed to update member role. Please try again.');
     }
   };
 
   const handleRemoveMember = async (memberId: string) => {
+    if (!confirm('Are you sure you want to remove this member?')) {
+      return;
+    }
+    
     try {
       await organizationApi.removeMember(organization._id, memberId);
-      // Refresh members list
-      window.location.reload();
+      // Refresh members and organizations immediately
+      await fetchMembers();
+      dispatch(fetchOrganizations());
+      alert('Member removed successfully!');
     } catch (err) {
       console.error('Failed to remove member', err);
+      alert('Failed to remove member. Please try again.');
     }
   };
 
@@ -96,12 +117,18 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({
   };
 
   const handleRevokeInvitation = async (invitationId: string) => {
+    if (!confirm('Are you sure you want to revoke this invitation?')) {
+      return;
+    }
+    
     try {
       await invitationApi.revokeInvitation(organization._id, invitationId);
-      // Refresh invitations
-      fetchInvitations();
+      // Refresh invitations immediately
+      await fetchInvitations();
+      alert('Invitation revoked successfully!');
     } catch (err) {
       console.error('Failed to revoke invitation', err);
+      alert('Failed to revoke invitation. Please try again.');
     }
   };
 
@@ -310,18 +337,45 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-700 divide-y divide-gray-200 dark:divide-gray-600">
-                {members.map((member: IOrganizationMember) => (
-                  <tr key={member.user}>
+                {members.map((member: IOrganizationMember) => {
+                  // Get user ID whether it's a string or populated object
+                  const userId = typeof member.user === 'string' ? member.user : member.user._id;
+                  const userName = typeof member.user === 'string' ? userId : member.user.name || 'Unknown';
+                  const userEmail = typeof member.user === 'string' ? '' : (member.user.email || '');
+                  const userPicture = typeof member.user === 'string' ? null : (member.user.picture || null);
+                  
+                  return (
+                  <tr key={userId}>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm font-medium text-gray-900 dark:text-white">
-                        {member.user}
+                      <div className="flex items-center">
+                        {userPicture ? (
+                          <img
+                            src={userPicture}
+                            alt={userName}
+                            className="w-10 h-10 rounded-full object-cover mr-3"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-white font-semibold mr-3">
+                            {userName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <div className="text-sm font-medium text-gray-900 dark:text-white">
+                            {userName}
+                          </div>
+                          {userEmail && (
+                            <div className="text-xs text-gray-500 dark:text-gray-400">
+                              {userEmail}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {isSystemAdmin ? (
                         <select
                           value={member.role}
-                          onChange={(e) => handleUpdateRole(member.user, e.target.value)}
+                          onChange={(e) => handleUpdateRole(userId, e.target.value)}
                           className="text-sm rounded-lg border border-gray-300 dark:border-gray-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white"
                         >
                           <option value="member">Member</option>
@@ -344,7 +398,7 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({
                     {isSystemAdmin && (
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <button
-                          onClick={() => handleRemoveMember(member.user)}
+                          onClick={() => handleRemoveMember(userId)}
                           className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300"
                         >
                           Remove
@@ -352,7 +406,8 @@ const OrganizationDashboard: React.FC<OrganizationDashboardProps> = ({
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

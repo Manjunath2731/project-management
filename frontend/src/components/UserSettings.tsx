@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useUser } from '../hooks/useUser';
+import { useAppSelector } from '../hooks/useAppSelector';
 
 const UserSettings: React.FC = () => {
-  const { user, loading, error, updateUserSettings } = useUser();
+  const { user: authUser } = useAppSelector((state: any) => state.auth);
+  const { updateUserSettings } = useUser();
   const [apiKey, setApiKey] = useState('');
   const [apiModel, setApiModel] = useState('gemini-pro-latest');
   const [saving, setSaving] = useState(false);
@@ -10,11 +12,12 @@ const UserSettings: React.FC = () => {
 
   // Update local state when user data loads
   React.useEffect(() => {
-    if (user) {
-      setApiKey(user.apiKey || '');
-      setApiModel(user.apiModel || 'gemini-pro-latest');
+    if (authUser) {
+      // Show placeholder if API key exists, empty otherwise
+      setApiKey(authUser.hasApiKey ? '••••••••••••••••' : '');
+      setApiModel(authUser.apiModel || 'gemini-pro-latest');
     }
-  }, [user]);
+  }, [authUser]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +63,7 @@ const UserSettings: React.FC = () => {
           <input
             type="email"
             id="email"
-            value={user?.email || ''}
+            value={authUser?.email || ''}
             disabled
             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-white"
           />
@@ -73,7 +76,7 @@ const UserSettings: React.FC = () => {
           <input
             type="text"
             id="name"
-            value={user?.name || ''}
+            value={authUser?.name || ''}
             disabled
             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-white"
           />
@@ -81,13 +84,19 @@ const UserSettings: React.FC = () => {
 
         <div className="mb-6">
           <label htmlFor="apiKey" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Gemini API Key
+            Gemini API Key {authUser?.hasApiKey && <span className="text-green-600 dark:text-green-400 text-xs">(Key configured)</span>}
           </label>
           <input
             type="password"
             id="apiKey"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
+            onFocus={(e) => {
+              // Clear placeholder dots when user focuses to enter new key
+              if (apiKey === '••••••••••••••••') {
+                setApiKey('');
+              }
+            }}
             placeholder="Enter your Gemini API key"
             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-white bg-white dark:bg-gray-700 shadow-inner transition-all duration-200"
           />
