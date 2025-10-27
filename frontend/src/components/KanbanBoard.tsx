@@ -49,6 +49,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
   const [sections, setSections] = useState<any[]>([]);
   const [sectionsLoading, setSectionsLoading] = useState(true);
   const [selectedSectionForNewTask, setSelectedSectionForNewTask] = useState<string>(''); // Track which section to create task in
+  const [selectedSectionForStats, setSelectedSectionForStats] = useState<string | null>(null); // Track which section is selected for stats
 
   // Refresh sections from database
   const refreshSections = async () => {
@@ -201,12 +202,48 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
 
   const handleSummarize = async () => {
     try {
-      const summaryText = await summarizeProjectTasks(project._id);
+      let summaryText;
+      
+      if (selectedSectionForStats) {
+        // Get tasks from the selected section
+        const sectionTasks = tasks.filter(task => task.status === selectedSectionForStats);
+        
+        const sectionName = sections.find(s => s.id === selectedSectionForStats)?.title || selectedSectionForStats;
+        
+        if (sectionTasks.length === 0) {
+          summaryText = `**Section: ${sectionName}**\n\nNo tasks found in this section.`;
+        } else {
+          // Get the full project summary first
+          const fullSummary = await summarizeProjectTasks(project._id);
+          
+          // Create a focused summary for the section
+          const taskList = sectionTasks.map((task: any) => {
+            const assigneeName = task.assignee ? getMemberName(task.assignee) : 'Unassigned';
+            const priority = task.priority || 'medium';
+            return `  • **${task.title}**\n    - ${task.description || 'No description'}\n    - Priority: ${priority.charAt(0).toUpperCase() + priority.slice(1)}\n    - Assigned to: ${assigneeName}`;
+          }).join('\n\n');
+          
+          summaryText = `**Section: ${sectionName}** (${sectionTasks.length} task${sectionTasks.length !== 1 ? 's' : ''})
+
+${taskList}
+
+---
+
+**Project Overview:**
+${fullSummary}`;
+        }
+      } else {
+        // Regular project-wide summary
+        summaryText = await summarizeProjectTasks(project._id);
+      }
+      
       setSummary(summaryText);
       setShowSummary(true);
       setAnswer(null);
     } catch (err) {
       console.error('Failed to summarize tasks', err);
+      setSummary('Failed to generate summary. Please try again.');
+      setShowSummary(true);
     }
   };
 
@@ -289,6 +326,36 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
       case 'pink': return 'bg-pink-500';
       default: return 'bg-gray-500';
     }
+  };
+
+  // Get background gradient and glow effect for sections using actual database color
+  const getSectionBackgroundStyle = (color: string) => {
+    // Use the actual color from database with gradient (no shadow)
+    return {
+      background: `linear-gradient(135deg, ${color}15 0%, ${color}25 100%)`
+    };
+  };
+
+  // Get border color using database color
+  const getSectionBorderStyle = (color: string) => {
+    return {
+      borderColor: `${color}60`
+    };
+  };
+
+  // Get glow effect for selected sections
+  const getSectionSelectedGlowStyle = (color: string) => {
+    return {
+      background: `linear-gradient(135deg, ${color}20 0%, ${color}35 100%)`
+    };
+  };
+
+  // Get header background when selected
+  const getHeaderSelectedStyle = (color: string) => {
+    return {
+      background: `linear-gradient(90deg, ${color}30 0%, ${color}40 100%)`,
+      borderColor: color
+    };
   };
 
   // Format priority display text
@@ -387,23 +454,81 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
           key={column.id}
           onDragOver={handleDragOver}
           onDrop={(e) => handleDrop(e, column.id)}
-          className="flex-shrink-0 w-80"
+          className={`flex-shrink-0 w-80 transition-all duration-300 ${
+            selectedSectionForStats === column.id ? 'transform scale-105' : ''
+          }`}
         >
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${getColumnColorClass(column.color)}`}></span>
-              <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">{column.title}</h2>
-              <span className="text-sm text-gray-500 dark:text-gray-400">{column.count}</span>
+          <div 
+            onClick={() => {
+              // Toggle section selection for stats
+              if (selectedSectionForStats === column.id) {
+                setSelectedSectionForStats(null); // Deselect if already selected
+              } else {
+                setSelectedSectionForStats(column.id); // Select this section
+              }
+            }}
+            style={selectedSectionForStats === column.id ? getHeaderSelectedStyle(column.color) : {}}
+            className={`mb-3 p-3 rounded-xl cursor-pointer transition-all duration-300 ${
+              selectedSectionForStats === column.id
+                ? 'scale-[1.02] ring-2 ring-offset-2'
+                : 'hover:scale-[1.01]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span 
+                  style={{ backgroundColor: column.color }}
+                  className="w-3 h-3 rounded-full shadow-lg"
+                ></span>
+                <h2 
+                  style={selectedSectionForStats === column.id ? { color: column.color } : {}}
+                  className={`text-sm font-medium transition-all duration-300 ${
+                    selectedSectionForStats === column.id
+                      ? 'font-bold text-base'
+                      : 'text-gray-700 dark:text-gray-300'
+                  }`}
+                >{column.title}</h2>
+                <span 
+                  style={selectedSectionForStats === column.id ? {
+                    background: `${column.color}30`,
+                    color: column.color
+                  } : {}}
+                  className={`text-sm font-medium px-2 py-0.5 rounded-full transition-all duration-300 ${
+                    selectedSectionForStats === column.id
+                      ? 'shadow-md'
+                      : 'text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800'
+                  }`}
+                >{column.count}</span>
+              </div>
+              {selectedSectionForStats === column.id && (
+                <div 
+                  style={{ color: column.color }}
+                  className="flex items-center gap-1 animate-pulse"
+                >
+                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-xs font-bold">Selected</span>
+                </div>
+              )}
             </div>
           </div>
           
-          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 min-h-[500px]">
+          <div 
+            style={selectedSectionForStats === column.id 
+              ? getSectionSelectedGlowStyle(column.color) 
+              : getSectionBackgroundStyle(column.color)
+            }
+            className={`rounded-xl p-3 min-h-[500px] transition-all duration-500 ${
+              selectedSectionForStats === column.id ? 'scale-[1.01]' : ''
+            }`}
+          >
             {getTasksByStatus(column.id).map(task => (
               <div
                 key={task._id}
                 draggable={canMoveTask(task as TaskWithDetails)}
                 onDragStart={(e) => handleDragStart(e, task as TaskWithDetails)}
-                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing border border-gray-200 dark:border-gray-600 group ${
+                className={`bg-white dark:bg-gray-700 rounded-md p-3 mb-2 hover:shadow-md transition-all cursor-grab active:cursor-grabbing border border-gray-200 dark:border-gray-600 group ${
                   !canMoveTask(task as TaskWithDetails) ? 'opacity-75 cursor-not-allowed' : ''
                 }`}
               >
@@ -662,12 +787,52 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
             <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{project.name}</h1>
           </div>
           <div className="flex items-center gap-2">
+            {selectedSectionForStats && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 border border-indigo-300 dark:border-indigo-700">
+                <svg className="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+                <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
+                  {sections.find(s => s.id === selectedSectionForStats)?.title || 'Section Selected'}
+                </span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedSectionForStats(null);
+                  }}
+                  className="ml-1 text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-200"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            )}
             <button 
               onClick={handleSummarize}
               disabled={aiLoading}
-              className="px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded flex items-center gap-1"
+              className={`px-3 py-1.5 text-sm rounded flex items-center gap-1 transition-all duration-200 ${
+                selectedSectionForStats
+                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md'
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
             >
-              {aiLoading ? 'Summarizing...' : 'Stats'}
+              {aiLoading ? (
+                <>
+                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <span>Summarizing...</span>
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  <span>{selectedSectionForStats ? 'Section Stats' : 'Stats'}</span>
+                </>
+              )}
             </button>
             <button 
               onClick={() => setViewMode('board')}
@@ -775,14 +940,30 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
           <form onSubmit={handleCreateTask} className="mb-8 p-6 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-lg transition-all duration-300">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold text-gray-800 dark:text-white">Create New Task</h3>
-              {selectedSectionForNewTask && (
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-700">
-                  <span className={`w-2 h-2 rounded-full ${getColumnColorClass(sections.find(s => s.id === selectedSectionForNewTask)?.color || 'gray')}`}></span>
-                  <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
-                    {selectedSectionForNewTask}
-                  </span>
-                </div>
-              )}
+              {selectedSectionForNewTask && (() => {
+                const section = sections.find(s => s.id === selectedSectionForNewTask);
+                const sectionColor = section?.color || '#6366f1';
+                return (
+                  <div 
+                    style={{
+                      background: `${sectionColor}20`,
+                      borderColor: `${sectionColor}60`
+                    }}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg border shadow-md"
+                  >
+                    <span 
+                      style={{ backgroundColor: sectionColor }}
+                      className="w-2 h-2 rounded-full"
+                    ></span>
+                    <span 
+                      style={{ color: sectionColor }}
+                      className="text-sm font-medium"
+                    >
+                      {selectedSectionForNewTask}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
             <div className="mb-4">
               <label htmlFor="title" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1108,7 +1289,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ project, userRole = 'member',
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 transition-opacity" aria-hidden="true">
-              <div className="absolute inset-0 bg-gray-900 dark:bg-black bg-opacity-50 dark:bg-opacity-70" onClick={() => setShowSectionManager(false)}></div>
+              <div className="absolute inset-0 bg-opacity-50 dark:bg-opacity-70" onClick={() => setShowSectionManager(false)}></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
             <div className="inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full border border-gray-200 dark:border-gray-700 backdrop-blur-sm">

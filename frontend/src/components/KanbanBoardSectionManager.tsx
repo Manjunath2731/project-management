@@ -8,7 +8,7 @@ interface KanbanBoardSectionManagerProps {
 
 const KanbanBoardSectionManager: React.FC<KanbanBoardSectionManagerProps> = ({ organizationId, onSectionsUpdate }) => {
   const { sections, loading, error, createSection, updateSection, deleteSection } = useKanbanBoardSections(organizationId);
-  const [showCreateForm, setShowCreateForm] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [color, setColor] = useState('#3b82f6'); // Default blue color
