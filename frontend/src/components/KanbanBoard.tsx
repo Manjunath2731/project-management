@@ -600,7 +600,11 @@ ${fullSummary}`;
                   <div className="flex gap-1">
                     <select
                       value={(task as TaskWithDetails).assignee || ''}
-                      onChange={(e) => handleAssignTask(task._id, e.target.value)}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        handleAssignTask(task._id, e.target.value);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
                       className="text-xs rounded border border-gray-300 dark:border-gray-600 focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-gray-600 text-gray-800 dark:text-white min-w-[100px]"
                       disabled={!canAssignTasks}
                     >
@@ -616,7 +620,10 @@ ${fullSummary}`;
                       })}
                     </select>
                     <button
-                      onClick={() => openAIChat(task as TaskWithDetails)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openAIChat(task as TaskWithDetails);
+                      }}
                       className="text-xs bg-green-100 dark:bg-green-900 hover:bg-green-200 dark:hover:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded transition duration-200 flex items-center"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" viewBox="0 0 20 20" fill="currentColor">
